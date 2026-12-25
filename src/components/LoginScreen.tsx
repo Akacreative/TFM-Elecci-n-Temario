@@ -52,7 +52,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
               setError(null);
             }}
             className="min-h-12 w-full rounded-lg border border-slate-300 px-3.5 text-base text-slate-900 outline-none transition focus:border-[#7C1D30] focus:ring-2 focus:ring-[#7C1D30]/20"
-            placeholder="Por ejemplo, Aimane"
+            placeholder="Introduce tu nombre"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? 'login-error' : 'login-note'}
           />
