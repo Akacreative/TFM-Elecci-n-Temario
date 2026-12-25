@@ -96,10 +96,7 @@ export function SummaryView({
 
   const normW = useMemo(() => normalizeWeights(weights), [weights]);
   const top3 = ranked.slice(0, 3);
-  const sharedRanked = useMemo(
-    () => ranked.filter((item) => !item.idea.isCustom),
-    [ranked]
-  );
+  const sharedRanked = ranked;
   const anyUnconfirmed = !memberConfirmed.A || !memberConfirmed.B || !memberConfirmed.C;
   const totalVetos = ranked.reduce((sum, s) => sum + s.activeVetos.length, 0);
 
@@ -418,13 +415,13 @@ export function SummaryView({
       >
         <div className="mb-4">
           <h2 className="font-display text-lg font-semibold text-slate-950 sm:text-xl">
-            Recomendaciones por persona y consenso
+            Primera propuesta de cada persona y consenso
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
             Solo cuentan votos completos, confirmados y no estimados. El consenso prioriza
             el tema con la mejor puntuación mínima entre los tres; los empates se resuelven
-            por la media y después por el ranking general. Las ponderaciones MCDA se guardan
-            localmente, así que las puntuaciones ponderadas pueden variar entre navegadores.
+            por la media y después por el ranking general. Votos, propuestas y ponderaciones
+            se comparten y se actualizan en tiempo real.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -476,6 +473,72 @@ export function SummaryView({
             )}
           </article>
         </div>
+
+        <div className="mt-5 border-t border-slate-100 pt-4">
+          <h3 className="font-display text-base font-semibold text-slate-950">
+            Votos de los tres por propuesta
+          </h3>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            Puntuación ponderada sobre 100. Pulsa una propuesta para ver sus notas por
+            criterio, comentarios y vetos.
+          </p>
+          <div className="mt-3 overflow-x-auto rounded-md border border-slate-200">
+            <table className="min-w-[700px] w-full border-collapse text-left text-xs">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Propuesta</th>
+                  {TEAM_PROFILES.map((profile) => (
+                    <th key={profile.id} scope="col" className="px-3 py-2.5 font-semibold">
+                      {profile.shortLabel}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {ranked.map((item) => (
+                  <tr key={item.idea.id} className="align-top">
+                    <th scope="row" className="max-w-[360px] px-3 py-2.5 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => onSelectIdea(item.idea.id)}
+                        className="text-left text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-[#7C1D30]"
+                      >
+                        <span className="mr-1.5 font-mono text-slate-500">#{item.idea.code}</span>
+                        {item.idea.title}
+                      </button>
+                    </th>
+                    {TEAM_PROFILES.map((profile) => {
+                      const contribution = item.memberContributions.find(
+                        (entry) => entry.memberId === profile.id
+                      );
+                      const score =
+                        contribution?.hasCompleteVote
+                          ? contribution.rawWeightedScore
+                          : null;
+                      const status = !contribution?.hasCompleteVote
+                        ? 'Incompleto'
+                        : contribution.isEstimated
+                          ? 'Estimado'
+                          : contribution.confirmed
+                            ? 'Confirmado'
+                            : 'Sin confirmar';
+                      return (
+                        <td key={profile.id} className="whitespace-nowrap px-3 py-2.5">
+                          <span className="font-mono font-semibold tabular-nums text-slate-900">
+                            {score === null ? '—' : `${score.toFixed(1)} / 100`}
+                          </span>
+                          <span className="mt-0.5 block text-[10px] text-slate-500">
+                            {status}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       {/* Weights & presets panel */}
@@ -487,7 +550,8 @@ export function SummaryView({
               <span>Qué importa más al grupo (pesos)</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              Mueve cada barra según su importancia. Los porcentajes siempre suman 100%.
+              Ajuste compartido del equipo: cualquier cambio actualiza el ranking y el consenso
+              en los navegadores conectados.
             </p>
           </div>
 

@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  runTransaction,
   setDoc,
   Timestamp,
   writeBatch,
@@ -24,12 +25,108 @@ import {
   getFirebaseFirestore,
   waitForFirebaseUser,
 } from './firebase';
-import type { IdeaItem, MemberId, MemberVote, VotesState } from './types';
+import type { IdeaItem, MemberId, MemberVote, VotesState, Weights } from './types';
 import { CRITERIA_ORDER, MEMBER_IDS } from './utils/scoring';
 
 export interface MemberSession {
   userId: string;
   memberId: MemberId;
+}
+
+export interface SharedWorkspace {
+  ideas: IdeaItem[];
+  weights: Weights;
+  useZScore: boolean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isIdeaItem(value: unknown): value is IdeaItem {
+  if (!isRecord(value)) return false;
+  const roleSplit = value.roleSplit;
+  if (!isRecord(roleSplit)) return false;
+  const requiredStrings = [
+    'id',
+    'code',
+    'title',
+    'academicTitle',
+    'sector',
+    'dataset',
+    'datasetNotes',
+    'dataRiskReason',
+    'hypothesis',
+    'stack',
+    'kpi',
+    'limitations',
+    'planB',
+  ];
+  return (
+    requiredStrings.every((key) => typeof value[key] === 'string') &&
+    ['comparativa_14', 'pdf_10_ideas', 'propuesta_equipo'].includes(
+      String(value.origin)
+    ) &&
+    ['verde', 'ambar', 'rojo'].includes(String(value.dataRisk)) &&
+    ['A', 'B', 'C'].every((key) => typeof roleSplit[key] === 'string')
+  );
+}
+
+function isValidWeight(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 100
+  );
+}
+
+function decodeWeights(value: unknown): Weights {
+  if (!isRecord(value)) {
+    throw new Error('Firestore contiene ponderaciones con formato no válido.');
+  }
+  const interes = value.interes;
+  const negocio = value.negocio;
+  const datos = value.datos;
+  const defensa = value.defensa;
+  const tiempo = value.tiempo;
+  if (
+    Object.keys(value).length !== 5 ||
+    !isValidWeight(interes) ||
+    !isValidWeight(negocio) ||
+    !isValidWeight(datos) ||
+    !isValidWeight(defensa) ||
+    !isValidWeight(tiempo) ||
+    interes + negocio + datos + defensa + tiempo <= 0
+  ) {
+    throw new Error('Firestore contiene ponderaciones no válidas.');
+  }
+  return { interes, negocio, datos, defensa, tiempo };
+}
+
+function decodeSharedWorkspace(value: unknown): SharedWorkspace {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.ideas) ||
+    typeof value.useZScore !== 'boolean'
+  ) {
+    throw new Error('Firestore contiene el espacio compartido con formato no válido.');
+  }
+  const rawIdeas = value.ideas;
+  const ideas = rawIdeas.filter(isIdeaItem);
+  if (
+    rawIdeas.length > 100 ||
+    ideas.length !== rawIdeas.length ||
+    new Set(ideas.map((idea) => idea.id)).size !== ideas.length ||
+    !['ideas', 'weights', 'useZScore'].every((key) => key in value)
+  ) {
+    throw new Error('Firestore contiene propuestas o ponderaciones no válidas.');
+  }
+  return {
+    ideas,
+    weights: decodeWeights(value.weights),
+    useZScore: value.useZScore,
+  };
 }
 
 function isMemberId(value: unknown): value is MemberId {
@@ -235,6 +332,64 @@ export async function loadSharedVotes(): Promise<VotesState> {
   return votes;
 }
 
+export async function loadSharedWorkspace(
+  fallback: SharedWorkspace
+): Promise<SharedWorkspace> {
+  const db = getFirebaseFirestore();
+  const workspaceRef = doc(db, 'sharedWorkspace', 'current');
+  const decodedFallback = decodeSharedWorkspace(fallback);
+  try {
+    return await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(workspaceRef);
+      if (snapshot.exists()) {
+        return decodeSharedWorkspace(snapshot.data());
+      }
+      transaction.set(workspaceRef, decodedFallback);
+      return decodedFallback;
+    });
+  } catch (error) {
+    if (isPermissionDenied(error)) {
+      throw new Error(
+        'Firestore ha rechazado el espacio compartido. Publica las reglas actualizadas del archivo firestore.rules y vuelve a entrar.'
+      );
+    }
+    throw error;
+  }
+}
+
+export async function saveSharedWorkspace(workspace: SharedWorkspace): Promise<void> {
+  const validatedWorkspace = decodeSharedWorkspace(workspace);
+  await setDoc(
+    doc(getFirebaseFirestore(), 'sharedWorkspace', 'current'),
+    validatedWorkspace
+  );
+}
+
+export function subscribeToSharedWorkspace(
+  onWorkspace: (workspace: SharedWorkspace) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(getFirebaseFirestore(), 'sharedWorkspace', 'current'),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onError(new Error('No existe el documento del espacio compartido en Firestore.'));
+        return;
+      }
+      try {
+        onWorkspace(decodeSharedWorkspace(snapshot.data()));
+      } catch (error) {
+        onError(
+          error instanceof Error
+            ? error
+            : new Error('Firestore contiene el espacio compartido con formato no válido.')
+        );
+      }
+    },
+    onError
+  );
+}
+
 export async function saveMemberVotes(
   session: MemberSession,
   ideas: IdeaItem[],
@@ -243,7 +398,6 @@ export async function saveMemberVotes(
   const db = getFirebaseFirestore();
   const batch = writeBatch(db);
   for (const idea of ideas) {
-    if (idea.isCustom) continue;
     const vote = votes[idea.id]?.[session.memberId];
     const updatedAt = vote?.updatedAt ? new Date(vote.updatedAt) : new Date();
     if (!Number.isFinite(updatedAt.getTime())) {

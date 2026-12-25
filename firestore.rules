@@ -63,6 +63,29 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function validSharedWeights(weights) {
+      return weights is map &&
+        weights.keys().hasOnly(['interes', 'negocio', 'datos', 'defensa', 'tiempo']) &&
+        weights.keys().hasAll(['interes', 'negocio', 'datos', 'defensa', 'tiempo']) &&
+        weights.interes is number && weights.interes >= 0 && weights.interes <= 100 &&
+        weights.negocio is number && weights.negocio >= 0 && weights.negocio <= 100 &&
+        weights.datos is number && weights.datos >= 0 && weights.datos <= 100 &&
+        weights.defensa is number && weights.defensa >= 0 && weights.defensa <= 100 &&
+        weights.tiempo is number && weights.tiempo >= 0 && weights.tiempo <= 100 &&
+        weights.interes + weights.negocio + weights.datos +
+          weights.defensa + weights.tiempo > 0;
+    }
+
+    function validSharedWorkspace() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['ideas', 'weights', 'useZScore']) &&
+        data.keys().hasAll(['ideas', 'weights', 'useZScore']) &&
+        data.ideas is list &&
+        data.ideas.size() <= 100 &&
+        validSharedWeights(data.weights) &&
+        data.useZScore is bool;
+    }
+
     match /memberProfiles/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
       allow create: if validMemberProfile(userId);
@@ -83,6 +106,14 @@ service cloud.firestore {
       allow create, update: if isTeamMember() && validVote(documentId);
       allow delete: if isTeamMember() &&
         resource.data.memberId == get(profilePath()).data.memberId;
+    }
+
+    match /sharedWorkspace/{workspaceId} {
+      allow get: if workspaceId == 'current' && isTeamMember();
+      allow create, update: if workspaceId == 'current' &&
+        isTeamMember() &&
+        validSharedWorkspace();
+      allow list, delete: if false;
     }
   }
 }

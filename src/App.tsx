@@ -17,15 +17,19 @@ import {
 } from './data/initialData';
 import { enrichIdeaWithDossier } from './data/ideaDossiers';
 import {
+  loadSharedWorkspace,
   loadSharedVotes,
   registerMember,
   restoreMemberSession,
+  saveSharedWorkspace,
   saveMemberVotes,
   signInMember,
   signInWithGoogleMember,
   signOutMember,
+  subscribeToSharedWorkspace,
   subscribeToSharedVotes,
   type MemberSession,
+  type SharedWorkspace,
 } from './auth';
 import type {
   CriterionKey,
@@ -249,9 +253,13 @@ export default function App() {
   const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const lastSavedMemberVotes = useRef<string | null>(null);
+  const lastSavedWorkspace = useRef<string | null>(null);
   const currentVotesRef = useRef(votes);
   const currentIdeasRef = useRef(ideas);
+  const currentWeightsRef = useRef(weights);
+  const currentUseZScoreRef = useRef(useZScore);
   const pollErrorShown = useRef(false);
+  const workspaceErrorShown = useRef(false);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
 
   const showToast = (type: ToastMessage['type'], text: string) => {
@@ -297,11 +305,20 @@ export default function App() {
   }, [ideas]);
 
   useEffect(() => {
+    currentWeightsRef.current = weights;
+  }, [weights]);
+
+  useEffect(() => {
+    currentUseZScoreRef.current = useZScore;
+  }, [useZScore]);
+
+  useEffect(() => {
     if (!authenticatedUser) {
       setIsRemoteLoading(false);
       setRemoteReady(false);
       setRemoteError(null);
       lastSavedMemberVotes.current = null;
+      lastSavedWorkspace.current = null;
       return;
     }
 
@@ -309,30 +326,47 @@ export default function App() {
     setIsRemoteLoading(true);
     setRemoteReady(false);
     setRemoteError(null);
-    loadSharedVotes()
-      .then((remoteVotes) => {
+    void (async () => {
+      try {
+        const workspace = await loadSharedWorkspace({
+          ideas: currentIdeasRef.current,
+          weights: currentWeightsRef.current,
+          useZScore: currentUseZScoreRef.current,
+        });
         if (!active) return;
-        const currentIdeas = currentIdeasRef.current;
-        const merged = mergeRemoteVotes(currentIdeas, remoteVotes);
+        const sharedIdeas = workspace.ideas.map(enrichIdeaWithDossier);
+        const sharedState: SharedWorkspace = { ...workspace, ideas: sharedIdeas };
+        currentIdeasRef.current = sharedIdeas;
+        currentWeightsRef.current = workspace.weights;
+        currentUseZScoreRef.current = workspace.useZScore;
+        lastSavedWorkspace.current = JSON.stringify(sharedState);
+        setIdeas(sharedIdeas);
+        setWeights(workspace.weights);
+        setUseZScore(workspace.useZScore);
+
+        const remoteVotes = await loadSharedVotes();
+        if (!active) return;
+        const merged = mergeRemoteVotes(sharedIdeas, remoteVotes);
         const memberId = authenticatedUser.memberId;
         lastSavedMemberVotes.current = JSON.stringify(
-          currentIdeas.map((idea) => merged[idea.id]?.[memberId] ?? null)
+          sharedIdeas.map((idea) => merged[idea.id]?.[memberId] ?? null)
         );
         currentVotesRef.current = merged;
         setVotes(merged);
-        setMemberConfirmed(getConfirmedMembers(currentIdeas, merged));
+        setMemberConfirmed(getConfirmedMembers(sharedIdeas, merged));
         setActiveVoter(memberId);
         setRemoteReady(true);
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (!active) return;
         setRemoteError(
-          error instanceof Error ? error.message : 'No se pudieron cargar los votos compartidos.'
+          error instanceof Error
+            ? error.message
+            : 'No se pudieron cargar los datos compartidos del equipo.'
         );
-      })
-      .finally(() => {
+      } finally {
         if (active) setIsRemoteLoading(false);
-      });
+      }
+    })();
 
     return () => {
       active = false;
@@ -376,6 +410,93 @@ export default function App() {
       window.clearTimeout(timer);
     };
   }, [authenticatedUser, ideas, votes, remoteReady, memberVoteSignature]);
+
+  const sharedWorkspaceSignature = useMemo(
+    () => JSON.stringify({ ideas, weights, useZScore }),
+    [ideas, weights, useZScore]
+  );
+
+  useEffect(() => {
+    if (
+      !authenticatedUser ||
+      !remoteReady ||
+      sharedWorkspaceSignature === lastSavedWorkspace.current
+    ) {
+      return;
+    }
+
+    let active = true;
+    const workspace: SharedWorkspace = { ideas, weights, useZScore };
+    const timer = window.setTimeout(() => {
+      saveSharedWorkspace(workspace)
+        .then(() => {
+          if (active) {
+            lastSavedWorkspace.current = sharedWorkspaceSignature;
+            workspaceErrorShown.current = false;
+          }
+        })
+        .catch((error: unknown) => {
+          if (active && !workspaceErrorShown.current) {
+            workspaceErrorShown.current = true;
+            showToast(
+              'error',
+              error instanceof Error
+                ? `No se guardaron los cambios compartidos: ${error.message}`
+                : 'No se pudieron guardar los cambios compartidos.'
+            );
+          }
+        });
+    }, 500);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [authenticatedUser, ideas, weights, useZScore, remoteReady, sharedWorkspaceSignature]);
+
+  useEffect(() => {
+    if (!authenticatedUser || !remoteReady) return;
+    let active = true;
+
+    const unsubscribe = subscribeToSharedWorkspace(
+      (workspace) => {
+        if (!active) return;
+        const sharedIdeas = workspace.ideas.map(enrichIdeaWithDossier);
+        const sharedState: SharedWorkspace = { ...workspace, ideas: sharedIdeas };
+        const signature = JSON.stringify(sharedState);
+        const currentSignature = JSON.stringify({
+          ideas: currentIdeasRef.current,
+          weights: currentWeightsRef.current,
+          useZScore: currentUseZScoreRef.current,
+        });
+        if (signature === currentSignature) {
+          lastSavedWorkspace.current = signature;
+          workspaceErrorShown.current = false;
+          return;
+        }
+        if (signature === lastSavedWorkspace.current) return;
+
+        lastSavedWorkspace.current = signature;
+        currentIdeasRef.current = sharedIdeas;
+        currentWeightsRef.current = workspace.weights;
+        currentUseZScoreRef.current = workspace.useZScore;
+        setIdeas(sharedIdeas);
+        setWeights(workspace.weights);
+        setUseZScore(workspace.useZScore);
+        workspaceErrorShown.current = false;
+      },
+      (error) => {
+        if (active && !workspaceErrorShown.current) {
+          workspaceErrorShown.current = true;
+          showToast('error', `No se pudieron actualizar las propuestas y ponderaciones: ${error.message}`);
+        }
+      }
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [authenticatedUser, remoteReady]);
 
   useEffect(() => {
     if (!authenticatedUser || !remoteReady) return;
@@ -924,7 +1045,7 @@ export default function App() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4 py-10">
         <section className="w-full max-w-lg rounded-xl border border-rose-200 bg-white p-6 shadow-sm">
-          <h1 className="text-lg font-semibold text-slate-950">No se cargaron los votos compartidos</h1>
+          <h1 className="text-lg font-semibold text-slate-950">No se cargaron los datos del equipo</h1>
           <p role="alert" className="mt-2 text-sm leading-6 text-rose-800">
             {remoteError}
           </p>

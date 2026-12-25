@@ -1,9 +1,10 @@
-# Firebase Auth y votos compartidos
+# Firebase Auth y espacio compartido
 
 La app permite que cada miembro se registre desde la página con correo y
 contraseña. Firebase envía un correo de verificación; el perfil se asigna
 automáticamente según el correo autorizado. No hay que crear cuentas en Firebase
-Console ni enviar invitaciones.
+Console ni enviar invitaciones. Los votos, las propuestas del catálogo y los
+ajustes de ponderación se comparten entre los tres miembros en tiempo real.
 
 ## Preparar Firebase
 
@@ -36,12 +37,14 @@ Console ni enviar invitaciones.
 Las reglas solo permiten crear el perfil propio si el correo está verificado y
 coincide con la lista de `settings/memberSignup`. Los miembros pueden leer los
 votos del equipo y escribir únicamente los del perfil que les corresponde.
-Los votos se sincronizan en tiempo real. Las propuestas personalizadas y los
-pesos siguen siendo locales a cada navegador.
+Los cambios de votos, propuestas, pesos y ajuste z-score se sincronizan en tiempo
+real. El documento `sharedWorkspace/current` se crea automáticamente al entrar
+el primer miembro autorizado; no hace falta crearlo manualmente.
 
 Las recomendaciones individuales y de consenso solo consideran votos completos,
 confirmados y no estimados. El consenso maximiza la menor puntuación individual;
-desempata por media y ranking MCDA.
+desempata por media y ranking MCDA. Las propuestas añadidas por el equipo también
+se incluyen en la comparación una vez que tienen votos válidos.
 
 La API key web de Firebase es pública; no uses una clave de cuenta de servicio
 en el frontend.
