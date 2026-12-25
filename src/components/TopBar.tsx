@@ -18,7 +18,7 @@ const NAV_ITEMS: Array<{
   mobileLabel: string;
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }> = [
-  { id: 'resumen', label: 'Resumen', mobileLabel: 'Resumen', icon: BarChart3 },
+  { id: 'resumen', label: 'Dashboard', mobileLabel: 'Dashboard', icon: BarChart3 },
   { id: 'votacion', label: 'Votación', mobileLabel: 'Votación', icon: CheckSquare },
   { id: 'catalogo', label: 'Catálogo', mobileLabel: 'Catálogo', icon: FolderKanban },
   { id: 'guia', label: 'Guía UNIE', mobileLabel: 'Guía', icon: BookOpen },

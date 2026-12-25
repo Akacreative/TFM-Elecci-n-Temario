@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  ClipboardList,
   Download,
   Loader2,
   RotateCcw,
@@ -11,6 +12,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Upload,
+  UsersRound,
 } from 'lucide-react';
 import {
   Bar,
@@ -33,6 +35,7 @@ import type {
   DiagnosisResponse,
   IdeaItem,
   MemberId,
+  MemberContribution,
   ScoredIdea,
   Weights,
 } from '../types';
@@ -68,6 +71,17 @@ interface ConsensusCandidate {
   averageScore: number;
 }
 
+function isConfirmedRealContribution(
+  contribution: MemberContribution | undefined
+): contribution is MemberContribution {
+  return Boolean(
+    contribution?.hasCompleteVote &&
+      contribution.confirmed &&
+      !contribution.isEstimated &&
+      contribution.rawWeightedScore !== null
+  );
+}
+
 export function SummaryView({
   ranked,
   weights,
@@ -99,6 +113,18 @@ export function SummaryView({
   const sharedRanked = ranked;
   const anyUnconfirmed = !memberConfirmed.A || !memberConfirmed.B || !memberConfirmed.C;
   const totalVetos = ranked.reduce((sum, s) => sum + s.activeVetos.length, 0);
+  const possibleVoteCount = ranked.length * TEAM_PROFILES.length;
+  const confirmedVoteCount = ranked.reduce(
+    (count, item) =>
+      count + item.memberContributions.filter(isConfirmedRealContribution).length,
+    0
+  );
+  const confirmedVotePercentage = possibleVoteCount
+    ? Math.round((confirmedVoteCount / possibleVoteCount) * 100)
+    : 0;
+  const confirmedMemberCount = TEAM_PROFILES.filter(
+    (profile) => memberConfirmed[profile.id]
+  ).length;
 
   const individualRecommendations = useMemo(
     () =>
@@ -108,12 +134,7 @@ export function SummaryView({
             const contribution = item.memberContributions.find(
               (entry) => entry.memberId === profile.id
             );
-            return Boolean(
-              contribution?.hasCompleteVote &&
-                contribution.confirmed &&
-                !contribution.isEstimated &&
-                contribution.rawWeightedScore !== null
-            );
+            return isConfirmedRealContribution(contribution);
           })
           .sort((a, b) => {
             const scoreA =
@@ -136,15 +157,7 @@ export function SummaryView({
           const contributions = TEAM_PROFILES.map((profile) =>
             item.memberContributions.find((entry) => entry.memberId === profile.id)
           );
-          if (
-            contributions.some(
-              (entry) =>
-                !entry?.hasCompleteVote ||
-                !entry.confirmed ||
-                entry.isEstimated ||
-                entry.rawWeightedScore === null
-            )
-          ) {
+          if (contributions.some((entry) => !isConfirmedRealContribution(entry))) {
             return null;
           }
           const scores = contributions.map(
@@ -164,6 +177,52 @@ export function SummaryView({
             a.item.rank - b.item.rank
         )[0] ?? null,
     [sharedRanked]
+  );
+
+  const memberProgress = useMemo(
+    () =>
+      TEAM_PROFILES.map((profile) => {
+        const completeVotes = ranked.filter((item) =>
+          isConfirmedRealContribution(
+            item.memberContributions.find((entry) => entry.memberId === profile.id)
+          )
+        ).length;
+        return {
+          profile,
+          completeVotes,
+          percentage: ranked.length
+            ? Math.round((completeVotes / ranked.length) * 100)
+            : 0,
+        };
+      }),
+    [ranked]
+  );
+
+  const memberComparisonData = useMemo(
+    () =>
+      ranked
+        .filter((item) =>
+          item.memberContributions.some(isConfirmedRealContribution)
+        )
+        .slice(0, 8)
+        .map((item) => {
+          const scoreFor = (memberId: MemberId) => {
+            const contribution = item.memberContributions.find(
+              (entry) => entry.memberId === memberId
+            );
+            return isConfirmedRealContribution(contribution)
+              ? contribution.rawWeightedScore
+              : null;
+          };
+          return {
+            proposal: `#${item.idea.code}`,
+            title: item.idea.title,
+            A: scoreFor('A'),
+            B: scoreFor('B'),
+            C: scoreFor('C'),
+          };
+        }),
+    [ranked]
   );
 
   const barChartData = useMemo(() => {
@@ -223,12 +282,16 @@ export function SummaryView({
             Máster Analítica de Negocio · UNIE Universidad
           </p>
           <h1 className="mt-1.5 font-display text-2xl font-semibold leading-tight text-slate-950 sm:text-3xl lg:text-4xl">
-            Evaluación multicriterio de propuestas de TFM
+            Dashboard de votaciones del equipo
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Aquí votáis las propuestas de TFM, comparáis el ranking en vivo y elegís tema antes del{' '}
+            Estado en vivo de las votaciones, preferencias individuales y recomendación común para elegir tema antes del{' '}
             <span className="font-mono font-medium text-slate-900 tabular-nums">13 ene 2027</span>.
           </p>
+          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+            Datos compartidos en tiempo real
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -288,6 +351,88 @@ export function SummaryView({
               <span>Limpiar mis votos</span>
             </button>
           )}
+        </div>
+      </section>
+
+      <section aria-label="Indicadores del dashboard" className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: 'Propuestas en análisis',
+              value: String(ranked.length),
+              detail: 'Catálogo compartido del equipo',
+              Icon: ClipboardList,
+              accent: 'text-[#7C1D30] bg-[#FAF2F4]',
+            },
+            {
+              label: 'Votos válidos',
+              value: `${confirmedVoteCount} / ${possibleVoteCount}`,
+              detail: `${confirmedVotePercentage}% completos, reales y confirmados`,
+              Icon: CheckCircle2,
+              accent: 'text-emerald-700 bg-emerald-50',
+            },
+            {
+              label: 'Miembros confirmados',
+              value: `${confirmedMemberCount} / ${TEAM_PROFILES.length}`,
+              detail: 'Personas que han confirmado su votación',
+              Icon: UsersRound,
+              accent: 'text-sky-700 bg-sky-50',
+            },
+            {
+              label: 'Vetos activos',
+              value: String(totalVetos),
+              detail: 'Bloqueos que afectan a las propuestas',
+              Icon: ShieldAlert,
+              accent: 'text-amber-700 bg-amber-50',
+            },
+          ].map(({ label, value, detail, Icon, accent }) => (
+            <article
+              key={label}
+              className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-slate-500">{label}</p>
+                  <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-950 tabular-nums">
+                    {value}
+                  </p>
+                  <p className="mt-1 text-[11px] leading-4 text-slate-500">{detail}</p>
+                </div>
+                <span className={`rounded-md p-2 ${accent}`}>
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          {memberProgress.map(({ profile, completeVotes, percentage }) => (
+            <article
+              key={profile.id}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-3"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-semibold text-slate-800">{profile.shortLabel}</p>
+                <p className="font-mono text-[11px] text-slate-600 tabular-nums">
+                  {completeVotes}/{ranked.length} propuestas
+                </p>
+              </div>
+              <div
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"
+                role="progressbar"
+                aria-label={`Votos válidos de ${profile.shortLabel}`}
+                aria-valuemin={0}
+                aria-valuemax={ranked.length}
+                aria-valuenow={completeVotes}
+              >
+                <div
+                  className="h-full rounded-full bg-[#7C1D30] transition-[width]"
+                  style={{ width: `${percentage}%` }}
+                />
+              </div>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -539,6 +684,69 @@ export function SummaryView({
             </table>
           </div>
         </div>
+      </section>
+
+      <section
+        aria-label="Comparación de preferencias individuales"
+        className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      >
+        <div className="mb-3">
+          <h2 className="font-display text-lg font-semibold text-slate-950 sm:text-xl">
+            Comparativa de preferencias por miembro
+          </h2>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            Puntuación ponderada de 0 a 100 en las propuestas mejor clasificadas. Se omiten
+            votos incompletos, estimados o sin confirmar.
+          </p>
+        </div>
+        {memberComparisonData.length > 0 ? (
+          <div className="h-[330px] w-full sm:h-[390px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={memberComparisonData}
+                layout="vertical"
+                margin={{ top: 4, right: 20, left: 8, bottom: 4 }}
+                barGap={2}
+                barCategoryGap="24%"
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                <XAxis
+                  type="number"
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="proposal"
+                  width={72}
+                  tick={{ fontSize: 11, fill: '#334155' }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: '6px',
+                    borderColor: '#CBD5E1',
+                    fontSize: '12px',
+                  }}
+                  formatter={(value, name) => [
+                    typeof value === 'number' ? `${value.toFixed(1)} / 100` : 'Sin voto válido',
+                    name,
+                  ]}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Bar dataKey="A" name="Aimane" fill="#7C1D30" radius={[0, 3, 3, 0]} barSize={9} />
+                <Bar dataKey="B" name="Stalin" fill="#1E293B" radius={[0, 3, 3, 0]} barSize={9} />
+                <Bar dataKey="C" name="José Antonio" fill="#64748B" radius={[0, 3, 3, 0]} barSize={9} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="flex min-h-[180px] items-center justify-center rounded-md bg-slate-50 px-5 text-center">
+            <p className="max-w-md text-sm leading-6 text-slate-600">
+              La comparativa aparecerá cuando haya votos completos, reales y confirmados.
+              Mientras tanto, podéis empezar desde la pestaña Votación.
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Weights & presets panel */}
