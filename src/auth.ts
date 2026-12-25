@@ -11,9 +11,11 @@ import {
 } from 'firebase/firestore';
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   reload,
   sendEmailVerification,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -178,6 +180,19 @@ export async function signInMember(
     email.trim().toLowerCase(),
     password
   );
+  try {
+    return await getMemberSession(credential.user);
+  } catch (error) {
+    await signOut(auth);
+    throw error;
+  }
+}
+
+export async function signInWithGoogleMember(): Promise<MemberSession> {
+  const auth = await getFirebaseAuth();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const credential = await signInWithPopup(auth, provider);
   try {
     return await getMemberSession(credential.user);
   } catch (error) {

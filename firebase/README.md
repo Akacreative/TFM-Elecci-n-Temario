@@ -8,7 +8,9 @@ Console ni enviar invitaciones.
 ## Preparar Firebase
 
 1. Crea un proyecto en [Firebase Console](https://console.firebase.google.com/).
-2. En **Authentication → Sign-in method**, habilita **Email/Password**.
+2. En **Authentication → Sign-in method**, habilita **Email/Password**. Si
+   también quieres que entren con Google, habilita el proveedor **Google** y
+   selecciona el correo de asistencia del proyecto.
 3. Crea una base de datos de **Cloud Firestore**.
 4. En **Firestore → Rules**, publica el contenido de [`../firestore.rules`](../firestore.rules).
 5. En **Firestore → Data**, crea el documento `settings/memberSignup`:

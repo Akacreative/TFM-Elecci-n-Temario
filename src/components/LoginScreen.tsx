@@ -4,10 +4,16 @@ import { ArrowRight, LockKeyhole } from 'lucide-react';
 interface LoginScreenProps {
   onLogin: (email: string, password: string) => Promise<void>;
   onRegister: (email: string, password: string) => Promise<void>;
+  onGoogleLogin: () => Promise<void>;
   notice?: string | null;
 }
 
-export function LoginScreen({ onLogin, onRegister, notice }: LoginScreenProps) {
+export function LoginScreen({
+  onLogin,
+  onRegister,
+  onGoogleLogin,
+  notice,
+}: LoginScreenProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,6 +39,23 @@ export function LoginScreen({ onLogin, onRegister, notice }: LoginScreenProps) {
         loginError instanceof Error
           ? loginError.message
           : 'No se pudo iniciar sesión. Inténtalo de nuevo.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setIsSubmitting(true);
+    setError(null);
+    setStatus(null);
+    try {
+      await onGoogleLogin();
+    } catch (loginError) {
+      setError(
+        loginError instanceof Error
+          ? loginError.message
+          : 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.'
       );
     } finally {
       setIsSubmitting(false);
@@ -120,6 +143,20 @@ export function LoginScreen({ onLogin, onRegister, notice }: LoginScreenProps) {
             {!isSubmitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </form>
+        <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
+          <span className="h-px flex-1 bg-slate-200" />
+          <span>o</span>
+          <span className="h-px flex-1 bg-slate-200" />
+        </div>
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={isSubmitting}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <span className="font-bold text-[#4285F4]" aria-hidden="true">G</span>
+          {isSubmitting ? 'Conectando…' : 'Continuar con Google'}
+        </button>
         <button
           type="button"
           onClick={() => {

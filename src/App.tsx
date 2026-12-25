@@ -22,6 +22,7 @@ import {
   restoreMemberSession,
   saveMemberVotes,
   signInMember,
+  signInWithGoogleMember,
   signOutMember,
   subscribeToSharedVotes,
   type MemberSession,
@@ -869,6 +870,13 @@ export default function App() {
     await registerMember(email, password);
   };
 
+  const handleGoogleLogin = async () => {
+    const session = await signInWithGoogleMember();
+    setLoginNotice(null);
+    setActiveVoter(session.memberId);
+    setAuthenticatedUser(session);
+  };
+
   const handleLogout = async () => {
     if (!authenticatedUser) return;
     try {
@@ -906,6 +914,7 @@ export default function App() {
       <LoginScreen
         onLogin={handleLogin}
         onRegister={handleRegister}
+        onGoogleLogin={handleGoogleLogin}
         notice={loginNotice}
       />
     );
