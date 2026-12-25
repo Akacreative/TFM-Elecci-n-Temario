@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { CatalogManager } from './components/CatalogManager';
+import { LoginScreen } from './components/LoginScreen';
 import { ProposalExportModal } from './components/ProposalExportModal';
 import { ReferenceGuide } from './components/ReferenceGuide';
 import { ScoreBreakdownDrawer } from './components/ScoreBreakdownDrawer';
@@ -185,6 +186,7 @@ function mapIdeaForDiagnose(s: ScoredIdea) {
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
 
+  const [authenticatedUser, setAuthenticatedUser] = useState<string | null>(null);
   const [ideas, setIdeas] = useState<IdeaItem[]>(initial.ideas);
   const [votes, setVotes] = useState<VotesState>(initial.votes);
   const [weights, setWeights] = useState<Weights>(initial.weights);
@@ -620,6 +622,10 @@ export default function App() {
     setActiveTab('votacion');
   };
 
+  if (!authenticatedUser) {
+    return <LoginScreen onLogin={setAuthenticatedUser} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-slate-900">
       <TopBar
@@ -627,6 +633,8 @@ export default function App() {
         onChangeTab={setActiveTab}
         onOpenProposalModal={() => setIsProposalModalOpen(true)}
         pendingCount={pendingCount}
+        userName={authenticatedUser}
+        onLogout={() => setAuthenticatedUser(null)}
       />
 
       {toast && (

@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, CheckSquare, FileText, FolderKanban } from 'lucide-react';
+import { BarChart3, BookOpen, CheckSquare, FileText, FolderKanban, LogOut } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 export type NavTab = 'resumen' | 'votacion' | 'catalogo' | 'guia';
@@ -8,6 +8,8 @@ interface TopBarProps {
   onChangeTab: (tab: NavTab) => void;
   onOpenProposalModal: () => void;
   pendingCount: number;
+  userName: string;
+  onLogout: () => void;
 }
 
 const NAV_ITEMS: Array<{
@@ -27,6 +29,8 @@ export function TopBar({
   onChangeTab,
   onOpenProposalModal,
   pendingCount,
+  userName,
+  onLogout,
 }: TopBarProps) {
   return (
     <>
@@ -82,16 +86,28 @@ export function TopBar({
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={onOpenProposalModal}
-            title="Ver, copiar o descargar el resumen listo para entregar el 13 de enero"
-            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#7C1D30] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#5F1423] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
-          >
-            <FileText className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-            <span className="sm:hidden">13 ene</span>
-            <span className="hidden sm:inline">Resumen 13 ene</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenProposalModal}
+              title="Ver, copiar o descargar el resumen listo para entregar el 13 de enero"
+              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-md bg-[#7C1D30] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#5F1423] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
+            >
+              <FileText className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+              <span className="sm:hidden">13 ene</span>
+              <span className="hidden sm:inline">Resumen 13 ene</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`Cerrar sesión de ${userName}`}
+              aria-label={`Cerrar sesión de ${userName}`}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-slate-300 px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:px-3"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden lg:inline">Salir</span>
+            </button>
+          </div>
         </div>
       </header>
 
