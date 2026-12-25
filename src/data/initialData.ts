@@ -11,7 +11,7 @@ import type {
 export const TEAM_PROFILES: MemberProfile[] = [
   {
     id: 'A',
-    shortLabel: 'Miembro A',
+    shortLabel: 'Aimane',
     roleTitle: 'Ingeniería de Organización Industrial',
     background: 'Procesos, operaciones, calidad (DMAIC/Cpk), Excel/VBA/Power Query, Python, BI.',
     focus: 'Arquitectura de datos, modelado explicable, optimización y prototipo ejecutable.',
@@ -19,7 +19,7 @@ export const TEAM_PROFILES: MemberProfile[] = [
   },
   {
     id: 'B',
-    shortLabel: 'Miembro B',
+    shortLabel: 'Stalin Jaramillo',
     roleTitle: 'Economista · Banca / Cafetería',
     background: 'Ex-banca y análisis de fraude; proyecto emprendedor de cafetería.',
     focus: 'Riesgo, estructura de costes, caja, sensibilidad financiera y política de pricing.',
@@ -27,7 +27,7 @@ export const TEAM_PROFILES: MemberProfile[] = [
   },
   {
     id: 'C',
-    shortLabel: 'Miembro C',
+    shortLabel: 'José Antonio',
     roleTitle: 'Economista · E-commerce / Amazon',
     background: 'Perfil marketplace, Amazon, operaciones digitales y conversión.',
     focus: 'Logística de última milla, márgenes, elasticidad-precio, vendedores y decisiones comerciales.',

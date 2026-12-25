@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { CatalogManager } from './components/CatalogManager';
 import { LoginScreen } from './components/LoginScreen';
@@ -13,8 +13,19 @@ import {
   INITIAL_IDEAS,
   INITIAL_MEMBER_CONFIRMED,
   INITIAL_VOTES,
+  TEAM_PROFILES,
 } from './data/initialData';
 import { enrichIdeaWithDossier } from './data/ideaDossiers';
+import {
+  loadSharedVotes,
+  registerMember,
+  restoreMemberSession,
+  saveMemberVotes,
+  signInMember,
+  signOutMember,
+  subscribeToSharedVotes,
+  type MemberSession,
+} from './auth';
 import type {
   CriterionKey,
   DiagnosisResponse,
@@ -79,6 +90,31 @@ function ensureVotesForIdeas(ideas: IdeaItem[], votes: VotesState): VotesState {
     }
   }
   return next;
+}
+
+function mergeRemoteVotes(ideas: IdeaItem[], remoteVotes: VotesState): VotesState {
+  const merged = ensureVotesForIdeas(ideas, INITIAL_VOTES);
+  for (const idea of ideas) {
+    for (const memberId of MEMBER_IDS) {
+      const remoteVote = remoteVotes[idea.id]?.[memberId];
+      if (remoteVote) {
+        merged[idea.id] = { ...merged[idea.id], [memberId]: remoteVote };
+      }
+    }
+  }
+  return merged;
+}
+
+function getConfirmedMembers(
+  ideas: IdeaItem[],
+  votes: VotesState
+): Record<MemberId, boolean> {
+  const sharedIdeas = ideas.filter((idea) => !idea.isCustom);
+  return {
+    A: sharedIdeas.length > 0 && sharedIdeas.every((idea) => Boolean(votes[idea.id]?.A?.confirmed)),
+    B: sharedIdeas.length > 0 && sharedIdeas.every((idea) => Boolean(votes[idea.id]?.B?.confirmed)),
+    C: sharedIdeas.length > 0 && sharedIdeas.every((idea) => Boolean(votes[idea.id]?.C?.confirmed)),
+  };
 }
 
 function loadInitialState(): PersistedState {
@@ -186,7 +222,7 @@ function mapIdeaForDiagnose(s: ScoredIdea) {
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
 
-  const [authenticatedUser, setAuthenticatedUser] = useState<string | null>(null);
+  const [authenticatedUser, setAuthenticatedUser] = useState<MemberSession | null>(null);
   const [ideas, setIdeas] = useState<IdeaItem[]>(initial.ideas);
   const [votes, setVotes] = useState<VotesState>(initial.votes);
   const [weights, setWeights] = useState<Weights>(initial.weights);
@@ -202,10 +238,20 @@ export default function App() {
   const [activeVoter, setActiveVoter] = useState<MemberId>('A');
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
   const [isProposalModalOpen, setIsProposalModalOpen] = useState(false);
+  const [isRemoteLoading, setIsRemoteLoading] = useState(false);
+  const [isFirebaseAuthLoading, setIsFirebaseAuthLoading] = useState(true);
+  const [remoteReady, setRemoteReady] = useState(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [remoteRetry, setRemoteRetry] = useState(0);
 
   const [isDiagnosing, setIsDiagnosing] = useState(false);
   const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const lastSavedMemberVotes = useRef<string | null>(null);
+  const currentVotesRef = useRef(votes);
+  const currentIdeasRef = useRef(ideas);
+  const pollErrorShown = useRef(false);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
 
   const showToast = (type: ToastMessage['type'], text: string) => {
     setToast({ type, text });
@@ -216,6 +262,163 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(null), 4500);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    let active = true;
+    restoreMemberSession()
+      .then((session) => {
+        if (!active) return;
+        setAuthenticatedUser(session);
+        setActiveVoter(session?.memberId ?? 'A');
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoginNotice(
+            error instanceof Error ? error.message : 'No se pudo restaurar la sesión de Firebase.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsFirebaseAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    currentVotesRef.current = votes;
+  }, [votes]);
+
+  useEffect(() => {
+    currentIdeasRef.current = ideas;
+  }, [ideas]);
+
+  useEffect(() => {
+    if (!authenticatedUser) {
+      setIsRemoteLoading(false);
+      setRemoteReady(false);
+      setRemoteError(null);
+      lastSavedMemberVotes.current = null;
+      return;
+    }
+
+    let active = true;
+    setIsRemoteLoading(true);
+    setRemoteReady(false);
+    setRemoteError(null);
+    loadSharedVotes()
+      .then((remoteVotes) => {
+        if (!active) return;
+        const currentIdeas = currentIdeasRef.current;
+        const merged = mergeRemoteVotes(currentIdeas, remoteVotes);
+        const memberId = authenticatedUser.memberId;
+        lastSavedMemberVotes.current = JSON.stringify(
+          currentIdeas.map((idea) => merged[idea.id]?.[memberId] ?? null)
+        );
+        currentVotesRef.current = merged;
+        setVotes(merged);
+        setMemberConfirmed(getConfirmedMembers(currentIdeas, merged));
+        setActiveVoter(memberId);
+        setRemoteReady(true);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setRemoteError(
+          error instanceof Error ? error.message : 'No se pudieron cargar los votos compartidos.'
+        );
+      })
+      .finally(() => {
+        if (active) setIsRemoteLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUser, remoteRetry]);
+
+  const memberVoteSignature = useMemo(() => {
+    if (!authenticatedUser) return '';
+    return JSON.stringify(
+      ideas.map((idea) => votes[idea.id]?.[authenticatedUser.memberId] ?? null)
+    );
+  }, [authenticatedUser, ideas, votes]);
+
+  useEffect(() => {
+    if (
+      !authenticatedUser ||
+      !remoteReady ||
+      memberVoteSignature === lastSavedMemberVotes.current
+    ) {
+      return;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      saveMemberVotes(authenticatedUser, ideas, votes)
+        .then(() => {
+          if (active) lastSavedMemberVotes.current = memberVoteSignature;
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            showToast(
+              'error',
+              error instanceof Error ? `No se guardaron tus votos: ${error.message}` : 'No se pudieron guardar tus votos.'
+            );
+          }
+        });
+    }, 500);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [authenticatedUser, ideas, votes, remoteReady, memberVoteSignature]);
+
+  useEffect(() => {
+    if (!authenticatedUser || !remoteReady) return;
+    let active = true;
+
+    const unsubscribe = subscribeToSharedVotes(
+      (remoteVotes) => {
+        if (!active) return;
+        const currentIdeas = currentIdeasRef.current;
+        const merged: VotesState = { ...currentVotesRef.current };
+        for (const idea of currentIdeas) {
+          const currentIdea = { ...(merged[idea.id] ?? {
+            A: createEmptyVote(),
+            B: createEmptyVote(),
+            C: createEmptyVote(),
+          }) };
+          for (const memberId of MEMBER_IDS) {
+            const remoteVote = remoteVotes[idea.id]?.[memberId];
+            if (memberId !== authenticatedUser.memberId && remoteVote) {
+              currentIdea[memberId] = remoteVote;
+            }
+          }
+          merged[idea.id] = currentIdea;
+        }
+        currentVotesRef.current = merged;
+        setVotes(merged);
+        setMemberConfirmed(getConfirmedMembers(currentIdeas, merged));
+        pollErrorShown.current = false;
+      },
+      (error) => {
+        if (active && !pollErrorShown.current) {
+          pollErrorShown.current = true;
+          showToast(
+            'error',
+            `No se pudieron actualizar los votos: ${error.message}`
+          );
+        }
+      }
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [authenticatedUser, remoteReady]);
 
   useEffect(() => {
     try {
@@ -254,6 +457,10 @@ export default function App() {
     key: CriterionKey,
     score: number
   ) => {
+    if (!authenticatedUser || authenticatedUser.memberId !== memberId) {
+      showToast('error', 'Solo puedes modificar los votos de tu propio perfil.');
+      return;
+    }
     const now = new Date().toISOString();
     setVotes((prev) => {
       const currentIdea = prev[ideaId] ?? {
@@ -285,6 +492,10 @@ export default function App() {
     memberId: MemberId,
     veto: VetoType
   ) => {
+    if (!authenticatedUser || authenticatedUser.memberId !== memberId) {
+      showToast('error', 'Solo puedes modificar los votos de tu propio perfil.');
+      return;
+    }
     const now = new Date().toISOString();
     setVotes((prev) => {
       const currentIdea = prev[ideaId] ?? {
@@ -313,6 +524,10 @@ export default function App() {
     memberId: MemberId,
     comment: string
   ) => {
+    if (!authenticatedUser || authenticatedUser.memberId !== memberId) {
+      showToast('error', 'Solo puedes modificar los votos de tu propio perfil.');
+      return;
+    }
     const now = new Date().toISOString();
     setVotes((prev) => {
       const currentIdea = prev[ideaId] ?? {
@@ -337,6 +552,10 @@ export default function App() {
   };
 
   const handleToggleConfirmMember = (memberId: MemberId) => {
+    if (!authenticatedUser || authenticatedUser.memberId !== memberId) {
+      showToast('error', 'Solo puedes confirmar los votos de tu propio perfil.');
+      return;
+    }
     const nextValue = !memberConfirmed[memberId];
     const now = new Date().toISOString();
     setMemberConfirmed((prev) => ({
@@ -373,6 +592,10 @@ export default function App() {
   };
 
   const handleClearMemberVotes = (memberId: MemberId) => {
+    if (!authenticatedUser || authenticatedUser.memberId !== memberId) {
+      showToast('error', 'Solo puedes borrar los votos de tu propio perfil.');
+      return;
+    }
     const now = new Date().toISOString();
     setVotes((prev) => {
       const next: VotesState = { ...prev };
@@ -405,22 +628,30 @@ export default function App() {
   };
 
   const handleClearAllVotes = () => {
+    const memberId = authenticatedUser?.memberId;
+    if (!memberId) return;
     const now = new Date().toISOString();
-    const empty: VotesState = {};
-    for (const idea of ideas) {
-      empty[idea.id] = {
-        A: { ...createEmptyVote(), updatedAt: now },
-        B: { ...createEmptyVote(), updatedAt: now },
-        C: { ...createEmptyVote(), updatedAt: now },
-      };
-    }
-    setVotes(empty);
-    setMemberConfirmed({ A: false, B: false, C: false });
+    setVotes((prev) => {
+      const next: VotesState = { ...prev };
+      for (const idea of ideas) {
+        const currentIdea = next[idea.id] ?? {
+          A: createEmptyVote(),
+          B: createEmptyVote(),
+          C: createEmptyVote(),
+        };
+        next[idea.id] = {
+          ...currentIdea,
+          [memberId]: { ...createEmptyVote(), updatedAt: now },
+        };
+      }
+      return next;
+    });
+    setMemberConfirmed((prev) => ({ ...prev, [memberId]: false }));
     setDiagnosis(null);
     setDiagnosisError(null);
     showToast(
       'success',
-      'Se han borrado todas las votaciones para empezar desde cero.'
+      'Se han borrado tus votos. Las puntuaciones de tus compañeros siguen intactas.'
     );
   };
 
@@ -525,6 +756,7 @@ export default function App() {
         );
 
       const mergedVotes: VotesState = {};
+      const currentMember = authenticatedUser?.memberId;
       for (const idea of mergedIdeas) {
         const localIdea = votes[idea.id];
         const incomingIdea = bundle.votes[idea.id];
@@ -532,7 +764,7 @@ export default function App() {
         for (const m of MEMBER_IDS) {
           const localV = localIdea?.[m] ?? createEmptyVote();
           const incV = incomingIdea?.[m];
-          if (!incV) {
+          if (m !== currentMember || !incV) {
             ideaEntry[m] = localV;
           } else if (bundle.memberConfirmed[m]) {
             ideaEntry[m] = incV;
@@ -551,11 +783,14 @@ export default function App() {
       setVotes(mergedVotes);
       setWeights({ ...bundle.weights });
       setUseZScore(bundle.useZScore);
-      setMemberConfirmed({
-        A: Boolean(memberConfirmed.A || bundle.memberConfirmed.A),
-        B: Boolean(memberConfirmed.B || bundle.memberConfirmed.B),
-        C: Boolean(memberConfirmed.C || bundle.memberConfirmed.C),
-      });
+      if (currentMember) {
+        setMemberConfirmed((prev) => ({
+          ...prev,
+          [currentMember]: Boolean(
+            prev[currentMember] || bundle.memberConfirmed[currentMember]
+          ),
+        }));
+      }
       setDiagnosis(null);
       setDiagnosisError(null);
       showToast(
@@ -616,14 +851,93 @@ export default function App() {
     }
   };
 
-  const handleGoToVoter = (memberId: MemberId) => {
-    setActiveVoter(memberId);
+  const handleGoToVoter = (_memberId: MemberId) => {
+    if (!authenticatedUser) return;
+    setActiveVoter(authenticatedUser.memberId);
     setSelectedIdeaId(null);
     setActiveTab('votacion');
   };
 
+  const handleLogin = async (email: string, password: string) => {
+    const session = await signInMember(email, password);
+    setLoginNotice(null);
+    setActiveVoter(session.memberId);
+    setAuthenticatedUser(session);
+  };
+
+  const handleRegister = async (email: string, password: string) => {
+    await registerMember(email, password);
+  };
+
+  const handleLogout = async () => {
+    if (!authenticatedUser) return;
+    try {
+      await signOutMember();
+      setLoginNotice(null);
+    } catch (error) {
+      setLoginNotice(
+        error instanceof Error
+          ? `La sesión local se cerró, pero el cierre en el servidor falló: ${error.message}`
+          : 'La sesión local se cerró, pero no se pudo confirmar el cierre en el servidor.'
+      );
+    } finally {
+      setAuthenticatedUser(null);
+      setActiveVoter('A');
+      setActiveTab('resumen');
+    }
+  };
+
+  const handleRetryRemote = () => {
+    setRemoteRetry((previous) => previous + 1);
+  };
+
+  if (isFirebaseAuthLoading || (authenticatedUser && isRemoteLoading)) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4">
+        <p className="text-sm font-medium text-slate-700" role="status">
+          {isFirebaseAuthLoading ? 'Verificando la sesión…' : 'Conectando con el espacio compartido…'}
+        </p>
+      </main>
+    );
+  }
+
   if (!authenticatedUser) {
-    return <LoginScreen onLogin={setAuthenticatedUser} />;
+    return (
+      <LoginScreen
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        notice={loginNotice}
+      />
+    );
+  }
+
+  if (remoteError) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4 py-10">
+        <section className="w-full max-w-lg rounded-xl border border-rose-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-semibold text-slate-950">No se cargaron los votos compartidos</h1>
+          <p role="alert" className="mt-2 text-sm leading-6 text-rose-800">
+            {remoteError}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleRetryRemote}
+              className="rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white hover:bg-[#5F1423]"
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   return (
@@ -633,8 +947,11 @@ export default function App() {
         onChangeTab={setActiveTab}
         onOpenProposalModal={() => setIsProposalModalOpen(true)}
         pendingCount={pendingCount}
-        userName={authenticatedUser}
-        onLogout={() => setAuthenticatedUser(null)}
+        userName={
+          TEAM_PROFILES.find((profile) => profile.id === authenticatedUser.memberId)?.shortLabel ??
+          'Miembro'
+        }
+        onLogout={() => void handleLogout()}
       />
 
       {toast && (
@@ -674,6 +991,7 @@ export default function App() {
             ranked={ranked}
             weights={weights}
             useZScore={useZScore}
+            currentMember={authenticatedUser.memberId}
             memberConfirmed={memberConfirmed}
             diagnosis={diagnosis}
             isDiagnosing={isDiagnosing}
@@ -697,7 +1015,6 @@ export default function App() {
             votes={votes}
             activeVoter={activeVoter}
             memberConfirmed={memberConfirmed}
-            onChangeVoter={setActiveVoter}
             onUpdateVoteScore={handleUpdateVoteScore}
             onUpdateVoteVeto={handleUpdateVoteVeto}
             onUpdateVoteComment={handleUpdateVoteComment}
@@ -726,7 +1043,7 @@ export default function App() {
             Máster Universitario en Analítica de Negocio · UNIE Universidad
           </span>
           <span>
-            Guardado automático local · Algoritmo MCDA determinista auditable
+            Votos sincronizados · Pesos y catálogo personalizados guardados en este navegador
           </span>
         </div>
       </footer>

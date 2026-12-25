@@ -28,7 +28,7 @@ export function ReferenceGuide() {
         <ol className="mt-4 space-y-2.5 text-sm leading-relaxed text-slate-700">
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">1.</span>{' '}
-            Entrad en la pestaña <span className="font-semibold text-slate-950">Votación</span> y elegid vuestro perfil (<span className="font-medium">Miembro A</span>, <span className="font-medium">B</span> o <span className="font-medium">C</span>). Podéis ajustar la estimación inicial o pulsar «Vaciar mis votos» para empezar de cero.
+            Iniciad sesión con vuestro correo y contraseña. La cuenta asigna un único perfil; en <span className="font-semibold text-slate-950">Votación</span> podéis revisar las estimaciones iniciales o vaciar vuestros propios votos.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">2.</span>{' '}
@@ -36,7 +36,7 @@ export function ReferenceGuide() {
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">3.</span>{' '}
-            Cada compañero descarga su archivo con <span className="font-semibold text-slate-950">Exportar votos</span> y lo manda al grupo. Quien lo junte pulsa <span className="font-semibold text-slate-950">Importar votos</span> en <span className="font-semibold text-slate-950">Resumen</span> (los votos confirmados no se pierden).
+            Los votos se guardan automáticamente en el espacio compartido. El resumen muestra las recomendaciones individuales y propone un consenso cuando los tres hayáis completado y confirmado votos reales.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">4.</span>{' '}

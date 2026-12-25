@@ -10,9 +10,9 @@ interface ScoreBreakdownDrawerProps {
 }
 
 const MEMBER_LABELS: Record<MemberId, string> = {
-  A: 'Miembro A (Ing. Industrial)',
-  B: 'Miembro B (Banca / Cafetería)',
-  C: 'Miembro C (E-commerce / Amazon)',
+  A: 'Aimane (Ingeniería)',
+  B: 'Stalin Jaramillo (Banca / Cafetería)',
+  C: 'José Antonio (E-commerce / Amazon)',
 };
 
 export function ScoreBreakdownDrawer({
@@ -385,13 +385,13 @@ export function ScoreBreakdownDrawer({
             </h3>
             <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-700">
               <li>
-                <span className="font-semibold text-slate-950">Miembro A:</span> {idea.roleSplit.A}
+                <span className="font-semibold text-slate-950">Aimane:</span> {idea.roleSplit.A}
               </li>
               <li>
-                <span className="font-semibold text-slate-950">Miembro B:</span> {idea.roleSplit.B}
+                <span className="font-semibold text-slate-950">Stalin Jaramillo:</span> {idea.roleSplit.B}
               </li>
               <li>
-                <span className="font-semibold text-slate-950">Miembro C:</span> {idea.roleSplit.C}
+                <span className="font-semibold text-slate-950">José Antonio:</span> {idea.roleSplit.C}
               </li>
             </ul>
           </section>

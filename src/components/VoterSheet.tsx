@@ -26,7 +26,6 @@ interface VoterSheetProps {
   votes: VotesState;
   activeVoter: MemberId;
   memberConfirmed: Record<MemberId, boolean>;
-  onChangeVoter: (memberId: MemberId) => void;
   onUpdateVoteScore: (ideaId: string, memberId: MemberId, key: CriterionKey, score: number) => void;
   onUpdateVoteVeto: (ideaId: string, memberId: MemberId, veto: VetoType) => void;
   onUpdateVoteComment: (ideaId: string, memberId: MemberId, comment: string) => void;
@@ -63,7 +62,6 @@ export function VoterSheet({
   votes,
   activeVoter,
   memberConfirmed,
-  onChangeVoter,
   onUpdateVoteScore,
   onUpdateVoteVeto,
   onUpdateVoteComment,
@@ -125,7 +123,7 @@ export function VoterSheet({
 
   return (
     <div className="space-y-6">
-      {/* Header & voter switcher */}
+      {/* Header & authenticated member */}
       <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:pb-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -137,41 +135,8 @@ export function VoterSheet({
             </h1>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Seleccionar miembro votante"
-            className="grid w-full grid-cols-3 rounded-md border border-slate-300 bg-white p-1 sm:inline-flex sm:w-auto"
-          >
-            {TEAM_PROFILES.map((member) => {
-              const active = member.id === activeVoter;
-              const confirmed = memberConfirmed[member.id];
-              return (
-                <button
-                  key={member.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    onChangeVoter(member.id);
-                    setConfirmClear(false);
-                  }}
-                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-0 sm:gap-2 sm:px-3.5 sm:text-sm ${
-                    active
-                      ? 'bg-[#7C1D30] text-white'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
-                  }`}
-                >
-                  <span className="sm:hidden">Miembro {member.id}</span>
-                  <span className="hidden sm:inline">{member.shortLabel}</span>
-                  {confirmed && (
-                    <CheckCircle2
-                      className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-white' : 'text-emerald-700'}`}
-                      aria-label="Confirmado"
-                    />
-                  )}
-                </button>
-              );
-            })}
+          <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800">
+            Votando como {profile.shortLabel}
           </div>
         </div>
 
@@ -227,7 +192,7 @@ export function VoterSheet({
             <button
               type="button"
               onClick={onExportJson}
-              title="Descarga un archivo con tus votos para enviárselo a tus compañeros"
+              title="Descarga una copia de seguridad de los votos compartidos"
               className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:min-h-0 sm:flex-none"
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

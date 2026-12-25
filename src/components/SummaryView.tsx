@@ -43,6 +43,7 @@ interface SummaryViewProps {
   ranked: ScoredIdea[];
   weights: Weights;
   useZScore: boolean;
+  currentMember: MemberId;
   memberConfirmed: Record<MemberId, boolean>;
   diagnosis: DiagnosisResponse | null;
   isDiagnosing: boolean;
@@ -61,10 +62,17 @@ interface SummaryViewProps {
 
 const RADAR_COLORS = ['#7C1D30', '#1E293B', '#64748B'];
 
+interface ConsensusCandidate {
+  item: ScoredIdea;
+  lowestScore: number;
+  averageScore: number;
+}
+
 export function SummaryView({
   ranked,
   weights,
   useZScore,
+  currentMember,
   memberConfirmed,
   diagnosis,
   isDiagnosing,
@@ -88,8 +96,78 @@ export function SummaryView({
 
   const normW = useMemo(() => normalizeWeights(weights), [weights]);
   const top3 = ranked.slice(0, 3);
+  const sharedRanked = useMemo(
+    () => ranked.filter((item) => !item.idea.isCustom),
+    [ranked]
+  );
   const anyUnconfirmed = !memberConfirmed.A || !memberConfirmed.B || !memberConfirmed.C;
   const totalVetos = ranked.reduce((sum, s) => sum + s.activeVetos.length, 0);
+
+  const individualRecommendations = useMemo(
+    () =>
+      TEAM_PROFILES.map((profile) => {
+        const recommendation = sharedRanked
+          .filter((item) => {
+            const contribution = item.memberContributions.find(
+              (entry) => entry.memberId === profile.id
+            );
+            return Boolean(
+              contribution?.hasCompleteVote &&
+                contribution.confirmed &&
+                !contribution.isEstimated &&
+                contribution.rawWeightedScore !== null
+            );
+          })
+          .sort((a, b) => {
+            const scoreA =
+              a.memberContributions.find((entry) => entry.memberId === profile.id)
+                ?.rawWeightedScore ?? -1;
+            const scoreB =
+              b.memberContributions.find((entry) => entry.memberId === profile.id)
+                ?.rawWeightedScore ?? -1;
+            return scoreB - scoreA || a.rank - b.rank;
+          })[0];
+        return { profile, recommendation };
+      }),
+    [sharedRanked]
+  );
+
+  const consensusRecommendation = useMemo(
+    () =>
+      sharedRanked
+        .map((item) => {
+          const contributions = TEAM_PROFILES.map((profile) =>
+            item.memberContributions.find((entry) => entry.memberId === profile.id)
+          );
+          if (
+            contributions.some(
+              (entry) =>
+                !entry?.hasCompleteVote ||
+                !entry.confirmed ||
+                entry.isEstimated ||
+                entry.rawWeightedScore === null
+            )
+          ) {
+            return null;
+          }
+          const scores = contributions.map(
+            (entry) => entry?.rawWeightedScore ?? 0
+          );
+          return {
+            item,
+            lowestScore: Math.min(...scores),
+            averageScore: scores.reduce((sum, score) => sum + score, 0) / scores.length,
+          };
+        })
+        .filter((entry): entry is ConsensusCandidate => entry !== null)
+        .sort(
+          (a, b) =>
+            b.lowestScore - a.lowestScore ||
+            b.averageScore - a.averageScore ||
+            a.item.rank - b.item.rank
+        )[0] ?? null,
+    [sharedRanked]
+  );
 
   const barChartData = useMemo(() => {
     return ranked.slice(0, 8).map((s) => ({
@@ -167,7 +245,7 @@ export function SummaryView({
           <button
             type="button"
             onClick={onExportJson}
-            title="Descarga un archivo con los votos actuales para enviarlo a tus compañeros"
+            title="Descarga una copia de seguridad de los votos compartidos"
             className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-50 sm:min-h-0"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -176,7 +254,7 @@ export function SummaryView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            title="Carga el archivo de votos que te haya enviado un compañero"
+            title="Importa una copia de seguridad; solo se aplicarán los votos de tu propio perfil"
             className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-50 sm:min-h-0"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -206,11 +284,11 @@ export function SummaryView({
             <button
               type="button"
               onClick={() => setConfirmClearAll(true)}
-              title="Borra las puntuaciones de los 3 miembros para empezar una votación desde cero"
+              title="Borra tus puntuaciones; las de tus compañeros no se modifican"
               className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-800 sm:min-h-0"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Limpiar votos</span>
+              <span>Limpiar mis votos</span>
             </button>
           )}
         </div>
@@ -226,7 +304,7 @@ export function SummaryView({
           </li>
           <li>
             <span className="mr-1 font-mono font-semibold text-[#7C1D30]">2.</span>
-            Comparte tu archivo con <span className="font-medium text-slate-900">Exportar votos</span> y carga el de tus compañeros
+            Tus votos se sincronizan automáticamente con el equipo
           </li>
           <li>
             <span className="mr-1 font-mono font-semibold text-[#7C1D30]">3.</span>
@@ -242,27 +320,34 @@ export function SummaryView({
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
             <div>
               <span className="font-semibold">Falta confirmar votos reales:</span>{' '}
-              los números actuales son una estimación inicial. Que cada compañero entre en su perfil, ajuste sus notas y confirme.
+              los votos estimados no cuentan como preferencias reales. Cada persona debe entrar con su cuenta, ajustar sus notas y confirmar.
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {TEAM_PROFILES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onGoToVoter(m.id)}
-                className={`inline-flex min-h-[40px] items-center gap-1 rounded border px-3 py-1.5 text-[11px] font-medium transition-colors sm:min-h-0 sm:px-2.5 sm:py-1 ${
-                  memberConfirmed[m.id]
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : 'border-amber-300 bg-white text-amber-950 hover:border-[#7C1D30] hover:text-[#7C1D30]'
-                }`}
-              >
-                {memberConfirmed[m.id] && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-                <span>
-                  {m.id}: {memberConfirmed[m.id] ? 'Confirmado' : 'Validar votos'}
+            <div className="flex flex-wrap items-center gap-2">
+              {TEAM_PROFILES.map((profile) => (
+                <span
+                  key={profile.id}
+                  className={`inline-flex min-h-[36px] items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium ${
+                    memberConfirmed[profile.id]
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                      : 'border-amber-300 bg-white text-amber-950'
+                  }`}
+                >
+                  {memberConfirmed[profile.id] && (
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {profile.shortLabel}: {memberConfirmed[profile.id] ? 'Confirmado' : 'Pendiente'}
                 </span>
+              ))}
+              <button
+                type="button"
+                onClick={() => onGoToVoter(currentMember)}
+                className="min-h-[36px] rounded bg-[#7C1D30] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#5F1423]"
+              >
+                Ir a mis votos
               </button>
-            ))}
+            </div>
           </div>
         </div>
       )}
@@ -325,6 +410,72 @@ export function SummaryView({
             </div>
           </button>
         ))}
+      </section>
+
+      <section
+        aria-label="Recomendaciones individuales y de consenso"
+        className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6"
+      >
+        <div className="mb-4">
+          <h2 className="font-display text-lg font-semibold text-slate-950 sm:text-xl">
+            Recomendaciones por persona y consenso
+          </h2>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            Solo cuentan votos completos, confirmados y no estimados. El consenso prioriza
+            el tema con la mejor puntuación mínima entre los tres; los empates se resuelven
+            por la media y después por el ranking general. Las ponderaciones MCDA se guardan
+            localmente, así que las puntuaciones ponderadas pueden variar entre navegadores.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {individualRecommendations.map(({ profile, recommendation }) => {
+            const score = recommendation?.memberContributions.find(
+              (entry) => entry.memberId === profile.id
+            )?.rawWeightedScore;
+            return (
+              <article
+                key={profile.id}
+                className="rounded-md border border-slate-200 bg-slate-50 p-3.5"
+              >
+                <p className="text-xs font-semibold text-slate-600">{profile.shortLabel}</p>
+                {recommendation ? (
+                  <>
+                    <h3 className="mt-1.5 text-sm font-semibold leading-snug text-slate-950">
+                      {recommendation.idea.title}
+                    </h3>
+                    <p className="mt-2 font-mono text-xs text-[#7C1D30] tabular-nums">
+                      Preferencia: {score?.toFixed(1)} / 100
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                    {memberConfirmed[profile.id]
+                      ? 'Faltan votos completos reales para calcular su recomendación.'
+                      : 'Pendiente de completar y confirmar sus votos reales.'}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+          <article className="rounded-md border border-[#7C1D30]/30 bg-[#FAF2F4] p-3.5 sm:col-span-2 lg:col-span-1">
+            <p className="text-xs font-semibold text-[#7C1D30]">Propuesta de consenso</p>
+            {consensusRecommendation ? (
+              <>
+                <h3 className="mt-1.5 text-sm font-semibold leading-snug text-slate-950">
+                  {consensusRecommendation.item.idea.title}
+                </h3>
+                <p className="mt-2 font-mono text-xs text-slate-700 tabular-nums">
+                  Mínimo individual: {consensusRecommendation.lowestScore.toFixed(1)} / 100
+                </p>
+              </>
+            ) : (
+              <p className="mt-1.5 text-xs leading-5 text-slate-700">
+                Se calculará cuando haya al menos un tema con votos completos, reales y
+                confirmados de los tres.
+              </p>
+            )}
+          </article>
+        </div>
       </section>
 
       {/* Weights & presets panel */}

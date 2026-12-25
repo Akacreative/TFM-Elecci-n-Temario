@@ -1,25 +1,42 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
-import { getAuthorizedUser } from '../auth';
 
 interface LoginScreenProps {
-  onLogin: (name: string) => void;
+  onLogin: (email: string, password: string) => Promise<void>;
+  onRegister: (email: string, password: string) => Promise<void>;
+  notice?: string | null;
 }
 
-export function LoginScreen({ onLogin }: LoginScreenProps) {
-  const [name, setName] = useState('');
+export function LoginScreen({ onLogin, onRegister, notice }: LoginScreenProps) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const user = getAuthorizedUser(name);
-    if (!user) {
-      setError('Ese nombre no está autorizado. Comprueba cómo lo has escrito.');
-      return;
-    }
-
+    setIsSubmitting(true);
     setError(null);
-    onLogin(user);
+    setStatus(null);
+    try {
+      if (mode === 'register') {
+        await onRegister(email, password);
+        setMode('login');
+        setStatus('Cuenta creada. Revisa tu correo y verifica la dirección antes de iniciar sesión.');
+      } else {
+        await onLogin(email, password);
+      }
+    } catch (loginError) {
+      setError(
+        loginError instanceof Error
+          ? loginError.message
+          : 'No se pudo iniciar sesión. Inténtalo de nuevo.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -32,48 +49,88 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           Matriz TFM UNIE
         </p>
         <h1 className="mb-2 text-3xl font-semibold text-slate-950">
-          Entrar al equipo
+          {mode === 'register' ? 'Crear cuenta' : 'Entrar al equipo'}
         </h1>
         <p className="mb-6 text-sm leading-6 text-slate-600">
-          Escribe tu nombre o el nombre corto autorizado para continuar.
+          {mode === 'register'
+            ? 'Regístrate con uno de los tres correos autorizados. Tendrás que verificarlo para entrar.'
+            : 'Usa el correo y la contraseña de tu cuenta personal del equipo.'}
         </p>
+        {notice && (
+          <p role="status" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {notice}
+          </p>
+        )}
+        {status && (
+          <p role="status" className="mb-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            {status}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <label htmlFor="login-name" className="block text-sm font-medium text-slate-800">
-            Nombre
+          <label htmlFor="login-email" className="block text-sm font-medium text-slate-800">
+            Correo electrónico
           </label>
           <input
-            id="login-name"
-            autoComplete="name"
-            autoFocus
-            value={name}
+            id="login-email"
+            type="email"
+            autoComplete="username"
+            autoFocus={mode === 'login'}
+            required
+            value={email}
             onChange={(event) => {
-              setName(event.target.value);
+              setEmail(event.target.value);
               setError(null);
             }}
             className="min-h-12 w-full rounded-lg border border-slate-300 px-3.5 text-base text-slate-900 outline-none transition focus:border-[#7C1D30] focus:ring-2 focus:ring-[#7C1D30]/20"
-            placeholder="Introduce tu nombre"
             aria-invalid={Boolean(error)}
-            aria-describedby={error ? 'login-error' : 'login-note'}
+            aria-describedby={error ? 'login-error' : undefined}
           />
-          {error ? (
+          <label htmlFor="login-password" className="block text-sm font-medium text-slate-800">
+            Contraseña
+          </label>
+          <input
+            id="login-password"
+            type="password"
+            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+            minLength={6}
+            required
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError(null);
+            }}
+            className="min-h-12 w-full rounded-lg border border-slate-300 px-3.5 text-base text-slate-900 outline-none transition focus:border-[#7C1D30] focus:ring-2 focus:ring-[#7C1D30]/20"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'login-error' : undefined}
+          />
+          {error && (
             <p id="login-error" role="alert" className="text-sm text-rose-700">
               {error}
-            </p>
-          ) : (
-            <p id="login-note" className="text-xs leading-5 text-slate-500">
-              Acceso básico por nombre: no sustituye una contraseña y no evita que otra persona
-              suplante a un miembro.
             </p>
           )}
           <button
             type="submit"
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#7C1D30] px-4 text-sm font-semibold text-white transition hover:bg-[#5F1423] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 focus-visible:ring-offset-2"
+            disabled={isSubmitting}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#7C1D30] px-4 text-sm font-semibold text-white transition hover:bg-[#5F1423] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Entrar
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            {isSubmitting
+              ? mode === 'register' ? 'Creando cuenta…' : 'Verificando…'
+              : mode === 'register' ? 'Crear cuenta' : 'Entrar'}
+            {!isSubmitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </form>
+        <button
+          type="button"
+          onClick={() => {
+            setMode((current) => current === 'login' ? 'register' : 'login');
+            setError(null);
+            setStatus(null);
+          }}
+          className="mt-4 w-full text-center text-sm font-medium text-[#7C1D30] hover:underline"
+        >
+          {mode === 'register' ? '¿Ya tienes cuenta? Entrar' : '¿No tienes cuenta? Crear una'}
+        </button>
       </section>
     </main>
   );

@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profilePath() {
+      return /databases/$(database)/documents/memberProfiles/$(request.auth.uid);
+    }
+
+    function signupConfigPath() {
+      return /databases/$(database)/documents/settings/memberSignup;
+    }
+
+    function isTeamMember() {
+      return request.auth != null && exists(profilePath());
+    }
+
+    function configuredMemberId(email) {
+      let signupConfig = get(signupConfigPath()).data;
+      return email == signupConfig.aimaneEmail ? 'A' :
+        email == signupConfig.stalinEmail ? 'B' :
+        email == signupConfig.joseEmail ? 'C' : '';
+    }
+
+    function validMemberProfile(userId) {
+      return request.auth != null &&
+        request.auth.uid == userId &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.resource.data.keys().hasOnly(['memberId']) &&
+        request.resource.data.keys().hasAll(['memberId']) &&
+        request.resource.data.memberId in ['A', 'B', 'C'] &&
+        request.resource.data.memberId == configuredMemberId(request.auth.token.email);
+    }
+
+    function validScore(scores, criterion) {
+      return !(criterion in scores) ||
+        (scores[criterion] is number && scores[criterion] >= 1 && scores[criterion] <= 5);
+    }
+
+    function validVote(documentId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'ideaId', 'memberId', 'scores', 'veto', 'comment',
+          'isEstimated', 'confirmed', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'ideaId', 'memberId', 'scores', 'veto', 'comment',
+          'isEstimated', 'confirmed', 'updatedAt'
+        ]) &&
+        data.ideaId is string &&
+        data.memberId == get(profilePath()).data.memberId &&
+        documentId == data.ideaId + '__' + data.memberId &&
+        data.scores is map &&
+        data.scores.keys().hasOnly(['interes', 'negocio', 'datos', 'defensa', 'tiempo']) &&
+        validScore(data.scores, 'interes') &&
+        validScore(data.scores, 'negocio') &&
+        validScore(data.scores, 'datos') &&
+        validScore(data.scores, 'defensa') &&
+        validScore(data.scores, 'tiempo') &&
+        data.veto in ['ninguno', 'riesgo_datos', 'poco_atractivo'] &&
+        data.comment is string &&
+        data.isEstimated is bool &&
+        data.confirmed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    match /memberProfiles/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow create: if validMemberProfile(userId);
+      allow list, update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'memberSignup' &&
+        request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        configuredMemberId(request.auth.token.email) in ['A', 'B', 'C'];
+      allow list, create, update, delete: if false;
+    }
+
+    match /memberVotes/{documentId} {
+      allow read: if isTeamMember();
+      allow create, update: if isTeamMember() && validVote(documentId);
+      allow delete: if isTeamMember() &&
+        resource.data.memberId == get(profilePath()).data.memberId;
+    }
+  }
+}
