@@ -97,6 +97,14 @@ export function TopBar({
               <span className="sm:hidden">13 ene</span>
               <span className="hidden sm:inline">Resumen 13 ene</span>
             </button>
+            <span
+              title={`Sesión activa: ${userName}`}
+              aria-label={`Sesión activa: ${userName}`}
+              className="inline-flex max-w-[88px] items-center gap-1.5 truncate rounded-full bg-[#FAF2F4] px-2 py-1 text-[11px] font-semibold text-[#7C1D30] sm:max-w-[150px] sm:px-2.5 sm:text-xs"
+            >
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
+              <span className="truncate">{userName}</span>
+            </span>
             <button
               type="button"
               onClick={onLogout}
