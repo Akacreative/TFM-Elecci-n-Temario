@@ -36,6 +36,7 @@ import type {
   IdeaItem,
   MemberId,
   MemberContribution,
+  MemberProfile,
   ScoredIdea,
   Weights,
 } from '../types';
@@ -69,6 +70,12 @@ interface ConsensusCandidate {
   item: ScoredIdea;
   lowestScore: number;
   averageScore: number;
+}
+
+interface DisagreementCandidate {
+  item: ScoredIdea;
+  gap: number;
+  scores: Array<{ profile: MemberProfile; score: number }>;
 }
 
 function isConfirmedRealContribution(
@@ -148,6 +155,54 @@ export function SummaryView({
         return { profile, recommendation };
       }),
     [sharedRanked]
+  );
+
+  const topChoiceStats = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { recommendation } of individualRecommendations) {
+      if (recommendation) {
+        counts.set(
+          recommendation.idea.id,
+          (counts.get(recommendation.idea.id) ?? 0) + 1
+        );
+      }
+    }
+    return ranked
+      .map((item) => ({ item, count: counts.get(item.idea.id) ?? 0 }))
+      .filter((entry) => entry.count > 0)
+      .sort((a, b) => b.count - a.count || a.item.rank - b.item.rank);
+  }, [individualRecommendations, ranked]);
+
+  const disagreementStats = useMemo(
+    () =>
+      ranked
+        .map((item): DisagreementCandidate | null => {
+          const memberScores = TEAM_PROFILES.map((profile) => {
+            const contribution = item.memberContributions.find(
+              (entry) => entry.memberId === profile.id
+            );
+            return {
+              profile,
+              score: isConfirmedRealContribution(contribution)
+                ? contribution.rawWeightedScore
+                : null,
+            };
+          });
+          const scores: DisagreementCandidate['scores'] = [];
+          for (const memberScore of memberScores) {
+            if (memberScore.score === null) return null;
+            scores.push({ profile: memberScore.profile, score: memberScore.score });
+          }
+          const values = scores.map((entry) => entry.score);
+          return {
+            item,
+            scores,
+            gap: Math.max(...values) - Math.min(...values),
+          };
+        })
+        .filter((entry): entry is DisagreementCandidate => entry !== null)
+        .sort((a, b) => b.gap - a.gap || a.item.rank - b.item.rank),
+    [ranked]
   );
 
   const consensusRecommendation = useMemo(
@@ -619,6 +674,110 @@ export function SummaryView({
           </article>
         </div>
 
+        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 lg:grid-cols-2">
+          <article className="rounded-md border border-slate-200 bg-slate-50 p-4">
+            <h3 className="text-sm font-semibold text-slate-950">
+              Propuestas más elegidas en primer lugar
+            </h3>
+            <p className="mt-1 text-[11px] leading-5 text-slate-600">
+              Cada miembro aporta como máximo una primera opción. El porcentaje siempre se
+              calcula sobre los 3, aunque alguien aún no haya confirmado.
+            </p>
+            {topChoiceStats.length > 0 ? (
+              <ol className="mt-4 space-y-3">
+                {topChoiceStats.slice(0, 5).map(({ item, count }) => {
+                  const percentage = Math.round(
+                    (count / TEAM_PROFILES.length) * 100
+                  );
+                  return (
+                    <li key={item.idea.id}>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 text-xs font-medium leading-5 text-slate-900">
+                          <span className="mr-1.5 font-mono text-slate-500">
+                            #{item.idea.code}
+                          </span>
+                          {item.idea.title}
+                        </p>
+                        <span className="shrink-0 font-mono text-xs font-semibold text-[#7C1D30] tabular-nums">
+                          {count}/3 · {percentage}%
+                        </span>
+                      </div>
+                      <div
+                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white"
+                        role="progressbar"
+                        aria-label={`Primera opción para ${count} de 3 miembros`}
+                        aria-valuemin={0}
+                        aria-valuemax={3}
+                        aria-valuenow={count}
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#7C1D30]"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p className="mt-4 rounded bg-white px-3 py-4 text-xs leading-5 text-slate-600">
+                Aún no hay primeras opciones confirmadas. Se calcularán cuando cada miembro
+                complete y confirme sus votos.
+              </p>
+            )}
+          </article>
+
+          <article className="rounded-md border border-slate-200 bg-slate-50 p-4">
+            <h3 className="text-sm font-semibold text-slate-950">
+              Diferencias de opinión entre los tres
+            </h3>
+            <p className="mt-1 text-[11px] leading-5 text-slate-600">
+              Brecha entre la mayor y la menor puntuación ponderada, sobre 100. Solo se
+              comparan propuestas con voto real, completo y confirmado de todos.
+            </p>
+            {disagreementStats.length > 0 ? (
+              <ol className="mt-4 space-y-3">
+                {disagreementStats.slice(0, 4).map(({ item, gap, scores }) => (
+                  <li key={item.idea.id} className="rounded bg-white px-3 py-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 text-xs font-medium leading-5 text-slate-900">
+                        <span className="mr-1.5 font-mono text-slate-500">
+                          #{item.idea.code}
+                        </span>
+                        {item.idea.title}
+                      </p>
+                      <span className="shrink-0 font-mono text-xs font-semibold text-amber-800 tabular-nums">
+                        Δ {gap.toFixed(1)} pts
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600">
+                      {scores.map(({ profile, score }) => (
+                        <span key={profile.id}>
+                          {profile.shortLabel.split(' ')[0]}{' '}
+                          <span className="font-mono font-semibold tabular-nums">
+                            {score.toFixed(1)}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-amber-600"
+                        style={{ width: `${gap}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-4 rounded bg-white px-3 py-4 text-xs leading-5 text-slate-600">
+                La brecha se mostrará cuando exista al menos una propuesta con votos válidos
+                de Aimane, Stalin y José.
+              </p>
+            )}
+          </article>
+        </div>
+
         <div className="mt-5 border-t border-slate-100 pt-4">
           <h3 className="font-display text-base font-semibold text-slate-950">
             Votos de los tres por propuesta
@@ -628,7 +787,7 @@ export function SummaryView({
             criterio, comentarios y vetos.
           </p>
           <div className="mt-3 overflow-x-auto rounded-md border border-slate-200">
-            <table className="min-w-[700px] w-full border-collapse text-left text-xs">
+            <table className="min-w-[820px] w-full border-collapse text-left text-xs">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th scope="col" className="px-3 py-2.5 font-semibold">Propuesta</th>
@@ -637,49 +796,59 @@ export function SummaryView({
                       {profile.shortLabel}
                     </th>
                   ))}
+                  <th scope="col" className="px-3 py-2.5 font-semibold">
+                    Brecha entre los 3
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {ranked.map((item) => (
-                  <tr key={item.idea.id} className="align-top">
-                    <th scope="row" className="max-w-[360px] px-3 py-2.5 font-medium">
-                      <button
-                        type="button"
-                        onClick={() => onSelectIdea(item.idea.id)}
-                        className="text-left text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-[#7C1D30]"
-                      >
-                        <span className="mr-1.5 font-mono text-slate-500">#{item.idea.code}</span>
-                        {item.idea.title}
-                      </button>
-                    </th>
-                    {TEAM_PROFILES.map((profile) => {
-                      const contribution = item.memberContributions.find(
-                        (entry) => entry.memberId === profile.id
-                      );
-                      const score =
-                        contribution?.hasCompleteVote
+                {ranked.map((item) => {
+                  const disagreement = disagreementStats.find(
+                    (entry) => entry.item.idea.id === item.idea.id
+                  );
+                  return (
+                    <tr key={item.idea.id} className="align-top">
+                      <th scope="row" className="max-w-[360px] px-3 py-2.5 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => onSelectIdea(item.idea.id)}
+                          className="text-left text-slate-900 underline decoration-slate-300 underline-offset-2 hover:text-[#7C1D30]"
+                        >
+                          <span className="mr-1.5 font-mono text-slate-500">#{item.idea.code}</span>
+                          {item.idea.title}
+                        </button>
+                      </th>
+                      {TEAM_PROFILES.map((profile) => {
+                        const contribution = item.memberContributions.find(
+                          (entry) => entry.memberId === profile.id
+                        );
+                        const score = contribution?.hasCompleteVote
                           ? contribution.rawWeightedScore
                           : null;
-                      const status = !contribution?.hasCompleteVote
-                        ? 'Incompleto'
-                        : contribution.isEstimated
-                          ? 'Estimado'
-                          : contribution.confirmed
-                            ? 'Confirmado'
-                            : 'Sin confirmar';
-                      return (
-                        <td key={profile.id} className="whitespace-nowrap px-3 py-2.5">
-                          <span className="font-mono font-semibold tabular-nums text-slate-900">
-                            {score === null ? '—' : `${score.toFixed(1)} / 100`}
-                          </span>
-                          <span className="mt-0.5 block text-[10px] text-slate-500">
-                            {status}
-                          </span>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                        const status = !contribution?.hasCompleteVote
+                          ? 'Incompleto'
+                          : contribution.isEstimated
+                            ? 'Estimado'
+                            : contribution.confirmed
+                              ? 'Confirmado'
+                              : 'Sin confirmar';
+                        return (
+                          <td key={profile.id} className="whitespace-nowrap px-3 py-2.5">
+                            <span className="font-mono font-semibold tabular-nums text-slate-900">
+                              {score === null ? '—' : `${score.toFixed(1)} / 100`}
+                            </span>
+                            <span className="mt-0.5 block text-[10px] text-slate-500">
+                              {status}
+                            </span>
+                          </td>
+                        );
+                      })}
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs font-semibold text-amber-800 tabular-nums">
+                        {disagreement ? `${disagreement.gap.toFixed(1)} pts` : 'Pendiente'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
