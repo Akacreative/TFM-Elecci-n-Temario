@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-garnet: #7C1D30;
+  --color-garnet-dark: #5F1423;
+  --color-garnet-soft: #FAF2F4;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F8F9FA;
+    color: #0F172A;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  input[type="range"] {
+    accent-color: #7C1D30;
+    touch-action: pan-y;
+  }
+
+  @media (max-width: 767px) {
+    input[type="range"]::-webkit-slider-thumb {
+      height: 22px;
+      width: 22px;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      height: 22px;
+      width: 22px;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle horizontal scrollbar for dense comparison tables */
+.clean-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.clean-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.clean-scroll::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 3px;
+}
+.clean-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+@keyframes sheet-slide-up {
+  from {
+    transform: translateY(18px);
+    opacity: 0.92;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-slide-up 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

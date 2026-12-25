@@ -1,0 +1,180 @@
+export type MemberId = 'A' | 'B' | 'C';
+
+export type CriterionKey =
+  | 'interes'
+  | 'negocio'
+  | 'datos'
+  | 'defensa'
+  | 'tiempo';
+
+export type DataRiskLevel = 'verde' | 'ambar' | 'rojo';
+
+export type VetoType = 'ninguno' | 'riesgo_datos' | 'poco_atractivo';
+
+export type IdeaOrigin = 'comparativa_14' | 'pdf_10_ideas' | 'propuesta_equipo';
+
+export interface MemberProfile {
+  id: MemberId;
+  shortLabel: string;
+  roleTitle: string;
+  background: string;
+  focus: string;
+  constraints: string;
+}
+
+export interface CriterionMeta {
+  key: CriterionKey;
+  code: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export interface Weights {
+  interes: number;
+  negocio: number;
+  datos: number;
+  defensa: number;
+  tiempo: number;
+}
+
+export interface WeightPreset {
+  id: string;
+  label: string;
+  description: string;
+  weights: Weights;
+}
+
+export interface IdeaItem {
+  id: string;
+  code: string;
+  title: string;
+  academicTitle: string;
+  sector: string;
+  origin: IdeaOrigin;
+  recommendedShortlist?: boolean;
+  referenceScore?: number | null;
+  referenceLabel?: string;
+  dataset: string;
+  datasetNotes: string;
+  sharedDatasetGroup?: string;
+  dataRisk: DataRiskLevel;
+  dataRiskReason: string;
+  hypothesis: string;
+  stack: string;
+  kpi: string;
+  roleSplit: {
+    A: string;
+    B: string;
+    C: string;
+  };
+  limitations: string;
+  planB: string;
+  overview?: string;
+  problemToSolve?: string;
+  masterFit?: string;
+  curiosity?: string;
+  interestingQuestions?: string[];
+  isCustom?: boolean;
+}
+
+export interface MemberVote {
+  scores: Partial<Record<CriterionKey, number>>;
+  veto: VetoType;
+  comment: string;
+  isEstimated?: boolean;
+  confirmed?: boolean;
+  updatedAt: string;
+}
+
+export type VotesState = Record<string, Record<MemberId, MemberVote>>;
+
+export interface VoterStats {
+  memberId: MemberId;
+  mean: number;
+  stdDev: number;
+  count: number;
+}
+
+export interface CriterionBreakdown {
+  key: CriterionKey;
+  label: string;
+  normalizedWeight: number;
+  rawScores: Record<MemberId, number | null>;
+  effectiveScores: Record<MemberId, number | null>;
+  meanScore: number;
+  stdDev: number;
+  weightedPoints: number;
+}
+
+export interface MemberContribution {
+  memberId: MemberId;
+  hasCompleteVote: boolean;
+  rawWeightedScore: number | null;
+  effectiveWeightedScore: number | null;
+  veto: VetoType;
+  comment: string;
+  isEstimated: boolean;
+  confirmed: boolean;
+}
+
+export interface ScoredIdea {
+  idea: IdeaItem;
+  rank: number;
+  baseScore: number;
+  consensusIndex: number;
+  consensusPenalty: number;
+  vetoPenalty: number;
+  finalScore: number;
+  avgDispersion: number;
+  activeVetos: Array<{ memberId: MemberId; type: Exclude<VetoType, 'ninguno'>; comment: string }>;
+  voteCoverage: number;
+  hasRedFlag: boolean;
+  usedZScore: boolean;
+  criteriaBreakdown: CriterionBreakdown[];
+  memberContributions: MemberContribution[];
+  voterStatsUsed: Record<MemberId, VoterStats>;
+  formulaSteps: string[];
+}
+
+export interface DiagnosisResponse {
+  resumen_ejecutivo: string;
+  diagnostico_friccion: Array<{
+    eje: string;
+    perfiles_en_tension: string;
+    evidencia: string;
+    severidad: 'baja' | 'media' | 'alta';
+  }>;
+  propuestas_adaptacion: Array<{
+    idea_id: string;
+    titulo: string;
+    diagnostico_alcance: string;
+    reformulacion_academica: string;
+    plan_b_dataset: string;
+    reparto_sugerido: {
+      miembro_a: string;
+      miembro_b: string;
+      miembro_c: string;
+    };
+  }>;
+  preguntas_trampa_tribunal: Array<{
+    idea_relacionada: string;
+    pregunta: string;
+    enfoque_respuesta: string;
+  }>;
+  sugerencia_pesos: {
+    justificacion: string;
+    pesos: Weights;
+  } | null;
+}
+
+export interface ExportBundle {
+  version: string;
+  exportedAt: string;
+  program: string;
+  ideas: IdeaItem[];
+  votes: VotesState;
+  weights: Weights;
+  useZScore: boolean;
+  memberConfirmed: Record<MemberId, boolean>;
+}

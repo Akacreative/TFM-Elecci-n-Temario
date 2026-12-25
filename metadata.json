@@ -1,0 +1,6 @@
+{
+  "name": "Matriz TFM UNIE · Decisión Grupal",
+  "description": "Herramienta MCDA interactiva para evaluar, debatir y priorizar propuestas de TFM en grupo (Máster Universitario en Analítica de Negocio, UNIE Universidad), con recálculo auditable y análisis de desacuerdos con Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
