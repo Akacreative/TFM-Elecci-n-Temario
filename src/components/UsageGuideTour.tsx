@@ -40,7 +40,7 @@ const GUIDE_STEPS: GuideStep[] = [
     title: 'Resultado y materiales',
     description:
       'Al confirmar las tres personas, se revela el dashboard con las favoritas y notas individuales, el resultado por familias y la recomendación de IA.',
-    note: 'Descarga la tabla de votos en CSV. También puedes preparar un PDF visual local o copiar un resumen en texto para el tutor.',
+    note: 'Descarga tus votos o los del equipo en tablas CSV que puedes abrir en Excel. También puedes preparar un PDF visual local o copiar el resumen para el tutor.',
     Icon: ClipboardList,
   },
   {

@@ -503,31 +503,50 @@ export default function App() {
   const exportOwnVotes = () => {
     if (!authenticatedUser) return;
     const profile = TEAM_PROFILES.find((item) => item.id === authenticatedUser.memberId);
-    const ownExport = {
-      exportedAt: new Date().toISOString(),
-      member: profile?.shortLabel ?? authenticatedUser.memberId,
-      favorites: ownDecision.favorites.map((id) => ideas.find((idea) => idea.id === id)?.title ?? id),
-      vetoes: Object.fromEntries(
-        Object.entries(ownDecision.vetoes).map(([id, reason]) => [
-          ideas.find((idea) => idea.id === id)?.title ?? id,
-          reason,
-        ])
-      ),
-      scores: Object.fromEntries(
-        Object.entries(ownDecision.scores).map(([id, score]) => [
-          ideas.find((idea) => idea.id === id)?.title ?? id,
-          score,
-        ])
-      ),
-      phaseOneConfirmed: ownDecision.phaseOneConfirmed,
-      confirmed: ownDecision.confirmed,
+    const memberName = profile?.shortLabel ?? authenticatedUser.memberId;
+    const escapeCsvCell = (value: string | number | boolean) => {
+      const text = String(value);
+      const safeText = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replaceAll('"', '""')}"`;
     };
+    const rows = [
+      [
+        'Miembro',
+        'Fase de favoritas confirmada',
+        'Voto final confirmado',
+        'Código',
+        'Propuesta',
+        'Sector',
+        'Semáforo de datos',
+        'Favorita',
+        'Interés (1–5)',
+        'Confianza (1–5)',
+        'Veto · motivo',
+      ],
+      ...ideas.map((idea) => {
+        const score = ownDecision.scores[idea.id];
+        return [
+          memberName,
+          ownDecision.phaseOneConfirmed ? 'Sí' : 'No',
+          ownDecision.confirmed ? 'Sí' : 'No',
+          `#${idea.code}`,
+          idea.title,
+          idea.sector,
+          idea.dataRisk,
+          ownDecision.favorites.includes(idea.id) ? 'Sí' : 'No',
+          score?.interes ?? '',
+          score?.confianza ?? '',
+          ownDecision.vetoes[idea.id] ?? '',
+        ];
+      }),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(escapeCsvCell).join(';')).join('\r\n')}`;
     downloadTextFile(
-      `mis_votos_tfm_${authenticatedUser.memberId}.json`,
-      JSON.stringify(ownExport, null, 2),
-      'application/json;charset=utf-8'
+      `mis_votos_tfm_${authenticatedUser.memberId}.csv`,
+      csv,
+      'text/csv;charset=utf-8'
     );
-    showToast('success', 'Se exportaron únicamente tus favoritas, vetos y puntuaciones.');
+    showToast('success', 'Se descargó tu tabla de votos en CSV, compatible con Excel.');
   };
 
   const formatTutorText = (ranked: RankedDecisionIdea[] = rankedDecision) =>

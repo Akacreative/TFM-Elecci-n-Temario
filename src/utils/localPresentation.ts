@@ -53,6 +53,7 @@ const PHOTO_FILES: Record<PhotoKey, string> = {
   team: 'team.jpg',
   travel: 'travel.jpg',
 };
+const PHOTO_ORDER: PhotoKey[] = Object.keys(PHOTO_FILES) as PhotoKey[];
 
 const RISK_STYLES = {
   verde: { label: 'Bajo', color: COLORS.green },
@@ -99,11 +100,25 @@ function photoForIdea(idea: IdeaItem): PhotoKey {
   return 'analytics';
 }
 
-function photosForIdea(idea: IdeaItem): PhotoSet {
-  const opportunity = photoForIdea(idea);
-  const research = opportunity === 'analytics' ? 'retail' : 'analytics';
-  const data = opportunity === 'team' ? 'logistics' : 'team';
-  return { opportunity, research, data };
+function photosForIdeas(ideas: IdeaItem[]): PhotoSet[] {
+  const recentPhotos: PhotoKey[] = [];
+  const nextPhoto = (preferredIndex: number): PhotoKey => {
+    for (let offset = 0; offset < PHOTO_ORDER.length; offset += 1) {
+      const photo = PHOTO_ORDER[(preferredIndex + offset) % PHOTO_ORDER.length];
+      if (recentPhotos.includes(photo)) continue;
+      recentPhotos.push(photo);
+      if (recentPhotos.length > 3) recentPhotos.shift();
+      return photo;
+    }
+    throw new Error('No se pudo asignar una imagen distinta a cada sección.');
+  };
+
+  return ideas.map((idea) => {
+    const opportunity = nextPhoto(PHOTO_ORDER.indexOf(photoForIdea(idea)));
+    const research = nextPhoto((PHOTO_ORDER.indexOf(opportunity) + 1) % PHOTO_ORDER.length);
+    const data = nextPhoto((PHOTO_ORDER.indexOf(research) + 1) % PHOTO_ORDER.length);
+    return { opportunity, research, data };
+  });
 }
 
 function toDataUrl(bytes: Uint8Array): string {
@@ -263,15 +278,25 @@ export async function createLocalPdfPresentation(
     title: 'Propuestas de TFM · Analítica de Negocio',
   });
 
-  const ideaPhotos = ideas.map(photosForIdea);
+  const ideaPhotos = photosForIdeas(ideas);
+  const usedPhotoKeys = new Set<PhotoKey>(
+    ideaPhotos.flatMap(({ opportunity, research, data }) => [
+      opportunity,
+      research,
+      data,
+    ])
+  );
+  const firstIdeaPhotoKeys = new Set<PhotoKey>([
+    ideaPhotos[0].opportunity,
+    ideaPhotos[0].research,
+    ideaPhotos[0].data,
+  ]);
+  const coverPhotoKey =
+    PHOTO_ORDER.find((key) => !firstIdeaPhotoKeys.has(key)) ?? PHOTO_ORDER[0];
   const photoKeys = [
     ...new Set<PhotoKey>([
-      'analytics',
-      ...ideaPhotos.flatMap(({ opportunity, research, data }) => [
-        opportunity,
-        research,
-        data,
-      ]),
+      ...usedPhotoKeys,
+      coverPhotoKey,
     ]),
   ];
   const photos: Partial<Record<PhotoKey, string>> = {};
@@ -359,7 +384,7 @@ export async function createLocalPdfPresentation(
     minFontSize: 17,
     color: 'F3DDE2',
   });
-  const coverImage = getPhoto('analytics');
+  const coverImage = getPhoto(coverPhotoKey);
   addPhoto(doc, coverImage, 520, 90, 400, 225);
   addMetric(doc, 'Propuestas', String(ideas.length), 520, 356, 120, COLORS.wine);
   addMetric(doc, 'Equipo', '3', 660, 356, 120, COLORS.ink);

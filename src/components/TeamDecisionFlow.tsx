@@ -392,12 +392,12 @@ export function TeamDecisionFlow({
             <button
               type="button"
               onClick={onExportOwnVotes}
-              aria-label="Exportar mis votos"
-              title="Exportar solo tus elecciones y puntuaciones"
+              aria-label="Descargar mis votos en Excel"
+              title="Descargar tus votos en una tabla CSV compatible con Excel"
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 sm:px-3"
             >
               <Copy className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Mis votos</span>
+              <span className="hidden sm:inline">Excel</span>
             </button>
           </div>
         </div>

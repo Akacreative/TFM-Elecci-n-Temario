@@ -97,11 +97,12 @@ export function TopBar({
             <button
               type="button"
               onClick={onExportOwnVotes}
-              title="Exportar solo tus propias elecciones y puntuaciones"
+              title="Descargar tus votos en una tabla CSV compatible con Excel"
+              aria-label="Descargar mis votos en Excel"
               className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:px-3"
             >
               <FileText className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden 2xl:inline">Mis votos</span>
+              <span className="hidden 2xl:inline">Votos Excel</span>
             </button>
             <button
               type="button"
