@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
 import { TEAM_PROFILES } from '../data/initialData';
 import { getIdeaFamily, getIdeaPitch, getObjectiveScore } from '../data/objectiveEvidence';
@@ -226,7 +226,8 @@ export function TeamDecisionFlow({
   const [search, setSearch] = useState('');
   const [isIdeaExplorerOpen, setIsIdeaExplorerOpen] = useState(false);
   const [ideaExplorerIdeaId, setIdeaExplorerIdeaId] = useState<string | null>(null);
-  const [hasSkippedIdeaExplorer, setHasSkippedIdeaExplorer] = useState(false);
+  const [showOnlyUnselectedIdeas, setShowOnlyUnselectedIdeas] = useState(false);
+  const phaseOneWasConfirmed = useRef(ownDecision.phaseOneConfirmed);
   const allPhaseOneConfirmed = MEMBER_ORDER.every(
     (memberId) => progress[memberId].phaseOneConfirmed
   );
@@ -288,6 +289,9 @@ export function TeamDecisionFlow({
   const query = search.trim().toLocaleLowerCase('es');
   const roundIds = new Set(cut?.ideaIds ?? []);
   const outsideIdeas = ideas.filter((idea) => !roundIds.has(idea.id));
+  const unselectedIdeas = ideas.filter(
+    (idea) => !ownDecision.favorites.includes(idea.id)
+  );
   const filteredIdeas = ideas.filter((idea) =>
     !query ||
     idea.title.toLocaleLowerCase('es').includes(query) ||
@@ -296,22 +300,23 @@ export function TeamDecisionFlow({
   );
   useEffect(() => {
     if (
-      activePhase === 0 &&
-      !ownDecision.started &&
-      !hasSkippedIdeaExplorer &&
-      ideas.length > 0
+      ownDecision.phaseOneConfirmed &&
+      !phaseOneWasConfirmed.current &&
+      unselectedIdeas.length > 0
     ) {
       setIdeaExplorerIdeaId(null);
+      setShowOnlyUnselectedIdeas(true);
       setIsIdeaExplorerOpen(true);
     }
-  }, [activePhase, hasSkippedIdeaExplorer, ideas.length, ownDecision.started]);
+    phaseOneWasConfirmed.current = ownDecision.phaseOneConfirmed;
+  }, [ownDecision.phaseOneConfirmed, unselectedIdeas.length]);
   const openIdeaExplorer = (ideaId: string | null = null) => {
     setIdeaExplorerIdeaId(ideaId);
+    setShowOnlyUnselectedIdeas(false);
     setIsIdeaExplorerOpen(true);
   };
   const closeIdeaExplorer = () => {
     setIsIdeaExplorerOpen(false);
-    setHasSkippedIdeaExplorer(true);
   };
   const updateDecision = (patch: Partial<MemberDecision>) => {
     onUpdateDecision({
@@ -549,9 +554,9 @@ export function TeamDecisionFlow({
 
           <section className="flex flex-col gap-3 rounded-2xl border border-violet-200 bg-violet-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-semibold text-violet-950">¿Quieres entender las propuestas antes de elegir?</p>
+              <p className="text-sm font-semibold text-violet-950">¿Quieres explorar las propuestas?</p>
               <p className="mt-1 text-xs leading-5 text-violet-900">
-                Recorre las ideas una a una con explicación, datos y un ejemplo práctico.
+                Puedes explorar todo el catálogo ahora; al confirmar tus favoritas, verás las ideas restantes con explicación y ejemplo.
               </p>
             </div>
             <button
@@ -560,7 +565,7 @@ export function TeamDecisionFlow({
               className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-violet-300 bg-white px-3 text-xs font-bold text-violet-900 hover:bg-violet-100"
             >
               <BookOpen className="h-4 w-4" aria-hidden="true" />
-              Abrir recorrido
+              Explorar ahora
             </button>
           </section>
 
@@ -1020,7 +1025,7 @@ export function TeamDecisionFlow({
       )}
       <IdeaExplorerModal
         isOpen={isIdeaExplorerOpen}
-        ideas={ideas}
+        ideas={showOnlyUnselectedIdeas ? unselectedIdeas : ideas}
         initialIdeaId={ideaExplorerIdeaId}
         onClose={closeIdeaExplorer}
       />
