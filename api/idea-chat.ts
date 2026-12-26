@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleIdeaChatRequest } from '../src/server/ideaChat';
+import { handleIdeaChatRequest } from '../src/server/ideaChat.js';
 
 interface IdeaChatApiRequest extends IncomingMessage {
   body?: unknown;

@@ -1052,11 +1052,20 @@ export default function App() {
         catalog: ideas.map(({ code, title }) => ({ code, title })),
       }),
     });
-    const data = (await response.json()) as {
+    let data: {
       answer?: string;
       ideaDraft?: IdeaChatDraft | null;
       error?: string;
     };
+    try {
+      data = JSON.parse(await response.text()) as typeof data;
+    } catch {
+      throw new Error(
+        response.ok
+          ? 'El servidor del chat devolvió una respuesta no válida.'
+          : `El servidor del chat no está disponible (HTTP ${response.status}). Inténtalo de nuevo más tarde.`
+      );
+    }
     if (!response.ok) {
       throw new Error(data.error || 'No se pudo obtener una respuesta del chat.');
     }
