@@ -37,10 +37,10 @@ const GUIDE_STEPS: GuideStep[] = [
     Icon: CheckSquare,
   },
   {
-    title: 'Resultado compartido',
+    title: 'Resultado y materiales',
     description:
-      'Al confirmar las tres personas, se revela un único resultado ordenado, con una propuesta por familia de datos en el Top 3.',
-    note: '«Copiar resumen para el tutor» prepara texto plano; «Resumen 13 ene» muestra el resumen de la decisión.',
+      'Al confirmar las tres personas, se revela el dashboard con las favoritas y notas individuales, el resultado por familias y la recomendación de IA.',
+    note: 'Descarga la tabla de votos en CSV. También puedes preparar un PDF visual local o copiar un resumen en texto para el tutor.',
     Icon: ClipboardList,
   },
   {

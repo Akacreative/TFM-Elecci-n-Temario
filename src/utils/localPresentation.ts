@@ -1,5 +1,6 @@
 import type { jsPDF } from 'jspdf';
-import type { IdeaItem, ScoredIdea } from '../types';
+import type { IdeaItem } from '../types';
+import { getIdeaFamily } from '../data/objectiveEvidence';
 
 const PAGE_WIDTH = 960;
 const PAGE_HEIGHT = 540;
@@ -218,17 +219,32 @@ function addMetric(
   setFillColor(doc, COLORS.white);
   setDrawColor(doc, COLORS.line);
   doc.roundedRect(x, y, w, 76, 9, 9, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  setTextColor(doc, COLORS.muted);
-  doc.text(label.toLocaleUpperCase('es'), x + w / 2, y + 22, { align: 'center' });
-  doc.setFontSize(20);
-  setTextColor(doc, color);
-  doc.text(value, x + w / 2, y + 53, { align: 'center' });
+  addFittedText(doc, label.toLocaleUpperCase('es'), {
+    x: x + 8,
+    y: y + 8,
+    w: w - 16,
+    h: 20,
+    maxFontSize: 10,
+    minFontSize: 7.5,
+    color: COLORS.muted,
+    bold: true,
+    align: 'center',
+  });
+  addFittedText(doc, value, {
+    x: x + 8,
+    y: y + 31,
+    w: w - 16,
+    h: 36,
+    maxFontSize: 18,
+    minFontSize: 11,
+    color,
+    bold: true,
+    align: 'center',
+  });
 }
 
 export async function createLocalPdfPresentation(
-  ideas: ScoredIdea[]
+  ideas: IdeaItem[]
 ): Promise<{ blob: Blob; filename: string }> {
   if (ideas.length === 0) {
     throw new Error('Selecciona al menos una propuesta.');
@@ -247,7 +263,7 @@ export async function createLocalPdfPresentation(
     title: 'Propuestas de TFM · Analítica de Negocio',
   });
 
-  const ideaPhotos = ideas.map(({ idea }) => photosForIdea(idea));
+  const ideaPhotos = ideas.map(photosForIdea);
   const photoKeys = [
     ...new Set<PhotoKey>([
       'analytics',
@@ -272,7 +288,7 @@ export async function createLocalPdfPresentation(
     return photo;
   };
 
-  const totalPages = 2 + ideas.length * 4;
+  const totalPages = 1 + ideas.length * 4;
   let currentPage = 0;
   const beginPage = () => {
     if (currentPage > 0) doc.addPage([PAGE_WIDTH, PAGE_HEIGHT], 'landscape');
@@ -347,109 +363,33 @@ export async function createLocalPdfPresentation(
   addPhoto(doc, coverImage, 520, 90, 400, 225);
   addMetric(doc, 'Propuestas', String(ideas.length), 520, 356, 120, COLORS.wine);
   addMetric(doc, 'Equipo', '3', 660, 356, 120, COLORS.ink);
-  addMetric(doc, 'Mejor puntuación', ideas[0].finalScore.toFixed(1), 800, 356, 120, COLORS.wine);
+  addMetric(doc, 'Páginas de contenido', String(ideas.length * 4), 800, 356, 120, COLORS.wine);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(12);
   setTextColor(doc, 'F3DDE2');
   doc.text(`Generada el ${today}`, 46, 478);
 
-  beginPage();
-  addHeader(
-    'Decisión del equipo',
-    'Ranking de propuestas',
-    'Puntuación final sobre 100 y consenso actual.'
-  );
-  const rowTop = 137;
-  const rowHeight = Math.min(104, 350 / ideas.length);
-  const rowFontSize = rowHeight > 60 ? 17 : 14;
-  ideas.forEach((scored, index) => {
-    const y = rowTop + index * rowHeight;
-    if (index === 0) {
-      setFillColor(doc, COLORS.paleWine);
-      doc.roundedRect(40, y, 880, rowHeight - 3, 6, 6, 'F');
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(rowFontSize);
-    setTextColor(doc, COLORS.wine);
-    doc.text(
-      String(scored.rank).padStart(2, '0'),
-      54,
-      y + rowHeight / 2 + rowFontSize * 0.35
-    );
-    addFittedText(doc, scored.idea.title, {
-      x: 88,
-      y: y + 2,
-      w: 420,
-      h: rowHeight - 6,
-      maxFontSize: rowFontSize,
-      minFontSize: rowHeight > 60 ? 14 : 11.5,
-      bold: index === 0,
-    });
-    setFillColor(doc, COLORS.line);
-    const barHeight = rowHeight > 60 ? 14 : 10;
-    doc.roundedRect(525, y + rowHeight / 2 - barHeight / 2, 255, barHeight, 5, 5, 'F');
-    setFillColor(doc, index === 0 ? COLORS.wine : '8492A6');
-    const scoreWidth = Math.max(
-      4,
-      255 * Math.max(0, Math.min(100, scored.finalScore)) / 100
-    );
-    doc.roundedRect(
-      525,
-      y + rowHeight / 2 - barHeight / 2,
-      scoreWidth,
-      barHeight,
-      5,
-      5,
-      'F'
-    );
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(rowFontSize);
-    setTextColor(doc, COLORS.ink);
-    doc.text(
-      scored.finalScore.toFixed(1),
-      830,
-      y + rowHeight / 2 + rowFontSize * 0.35,
-      { align: 'right' }
-    );
-    setTextColor(doc, COLORS.wine);
-    doc.text(
-      `${scored.consensusIndex.toFixed(0)}%`,
-      900,
-      y + rowHeight / 2 + rowFontSize * 0.35,
-      { align: 'right' }
-    );
-  });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  setTextColor(doc, COLORS.muted);
-  doc.text(
-    'Los resultados reflejan los votos y ponderaciones guardados al generar este PDF.',
-    40,
-    500
-  );
-
-  ideas.forEach((scored, index) => {
-    const idea = scored.idea;
+  ideas.forEach((idea, index) => {
     const pagePhotos = ideaPhotos[index];
     const risk = RISK_STYLES[idea.dataRisk];
     const summary = displayText(idea.overview || idea.problemToSolve || idea.masterFit);
 
     beginPage();
     addHeader(
-      `Propuesta #${scored.rank} · ${idea.sector}`,
+      `Propuesta #${idea.code} · ${idea.sector}`,
       idea.title,
-      `Puntuación ${scored.finalScore.toFixed(1)}/100  ·  Consenso ${scored.consensusIndex.toFixed(0)}%`
+      'Oportunidad, enfoque académico y alcance del proyecto.'
     );
     addPhoto(doc, getPhoto(pagePhotos.opportunity), 40, 139, 380, 214);
-    addMetric(doc, 'Puntuación', `${scored.finalScore.toFixed(1)}/100`, 40, 389, 116, COLORS.wine);
-    addMetric(doc, 'Consenso', `${scored.consensusIndex.toFixed(0)}%`, 172, 389, 116, COLORS.ink);
-    addMetric(doc, 'Riesgo de datos', risk.label, 304, 389, 116, risk.color);
+    addMetric(doc, 'Familia de datos', getIdeaFamily(idea), 40, 389, 116, COLORS.wine);
+    addMetric(doc, 'Riesgo de datos', risk.label, 172, 389, 116, risk.color);
+    addMetric(doc, 'Origen', idea.origin.replaceAll('_', ' '), 304, 389, 116, COLORS.ink);
     addCard(doc, 'Título académico', displayText(idea.academicTitle), 455, 139, 465, 117, 16, 13);
     addCard(doc, 'Oportunidad de negocio', summary, 455, 271, 465, 224, 17, 13);
 
     beginPage();
     addHeader(
-      `Propuesta #${scored.rank} · pregunta de investigación`,
+      `Propuesta #${idea.code} · pregunta de investigación`,
       'Qué queremos averiguar',
       'Hipótesis, preguntas de investigación y motivación.'
     );
@@ -482,7 +422,7 @@ export async function createLocalPdfPresentation(
 
     beginPage();
     addHeader(
-      `Propuesta #${scored.rank} · datos y método`,
+      `Propuesta #${idea.code} · datos y método`,
       'De los datos a una decisión medible',
       'Fuente, acceso, herramientas e indicador principal.'
     );
@@ -523,7 +463,7 @@ export async function createLocalPdfPresentation(
 
     beginPage();
     addHeader(
-      `Propuesta #${scored.rank} · ejecución`,
+      `Propuesta #${idea.code} · ejecución`,
       'Equipo y plan de viabilidad',
       'Responsabilidades, limitaciones y alternativa de alcance.'
     );

@@ -45,4 +45,8 @@ La decisión se realiza en dos fases: cada persona marca exactamente tres
 favoritas y puede añadir un veto con motivo; después puntúa Interés y Confianza
 para cada propuesta del corte. Las propuestas fuera de ronda permanecen en el
 catálogo y se pueden rescatar. Al confirmar los tres miembros, se muestra el
-resultado y se puede copiar un resumen de texto plano para el tutor.
+resultado y se puede copiar un resumen de texto plano para el tutor. También se
+puede generar y descargar una presentación PDF visual en el dispositivo, sin
+correo ni permisos de Google. Después de las tres confirmaciones aparece el
+dashboard con los votos individuales; desde ahí se puede descargar una tabla
+CSV y pedir a la IA una recomendación basada en las puntuaciones del equipo.

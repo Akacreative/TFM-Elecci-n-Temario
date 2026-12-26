@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { CatalogManager } from './components/CatalogManager';
 import { IdeaChatPanel } from './components/IdeaChatPanel';
 import { LoginScreen } from './components/LoginScreen';
+import { PresentationExportModal } from './components/PresentationExportModal';
 import { ProposalExportModal } from './components/ProposalExportModal';
 import { ReferenceGuide } from './components/ReferenceGuide';
 import { TeamDecisionFlow } from './components/TeamDecisionFlow';
@@ -14,6 +15,7 @@ import {
   TEAM_PROFILES,
 } from './data/initialData';
 import { enrichIdeaWithDossier } from './data/ideaDossiers';
+import { getObjectiveScore } from './data/objectiveEvidence';
 import {
   createEmptyMemberDecision,
   getMemberIdToken,
@@ -41,6 +43,7 @@ import type {
   IdeaItem,
   MemberDecision,
   MemberId,
+  TeamRecommendationContext,
 } from './types';
 import { downloadTextFile } from './utils/export';
 import {
@@ -104,6 +107,7 @@ export default function App() {
   const [teamFavorites, setTeamFavorites] = useState<FavoriteBallots | null>(null);
   const [revealedScores, setRevealedScores] = useState<MemberScoreBallots | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('turno');
+  const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [isProposalModalOpen, setIsProposalModalOpen] = useState(false);
   const [isUsageGuideOpen, setIsUsageGuideOpen] = useState(false);
   const [isRemoteLoading, setIsRemoteLoading] = useState(false);
@@ -324,6 +328,18 @@ export default function App() {
     workspace.rescuedIdeas,
     workspace.g,
   ]);
+  const presentationIdeas = useMemo(() => {
+    const rankedIds = new Set(rankedDecision.map((item) => item.idea.id));
+    const remaining = ideas
+      .filter((idea) => !rankedIds.has(idea.id))
+      .sort(
+        (left, right) =>
+          (getObjectiveScore(right).score ?? -1) -
+            (getObjectiveScore(left).score ?? -1) ||
+          left.code.localeCompare(right.code, 'es', { numeric: true })
+      );
+    return [...rankedDecision.map((item) => item.idea), ...remaining];
+  }, [rankedDecision, ideas]);
 
   useEffect(() => {
     if (!authenticatedUser || !remoteReady || !allPhaseOneConfirmed) {
@@ -609,12 +625,14 @@ export default function App() {
     setActiveTab('catalogo');
   };
 
-  const handleChatMessage = async (
+  const sendChatMessage = async (
     message: string,
-    history: Array<{ role: 'user' | 'assistant'; content: string }>
+    history: Array<{ role: 'user' | 'assistant'; content: string }>,
+    ideaId: string | null,
+    teamDecision?: TeamRecommendationContext
   ) => {
     const token = await getMemberIdToken();
-    const idea = chatIdeaId ? ideas.find((item) => item.id === chatIdeaId) : undefined;
+    const idea = ideaId ? ideas.find((item) => item.id === ideaId) : undefined;
     const response = await fetch('/api/idea-chat', {
       method: 'POST',
       headers: {
@@ -626,6 +644,7 @@ export default function App() {
         history,
         idea,
         catalog: ideas.map(({ code, title }) => ({ code, title })),
+        ...(teamDecision ? { teamDecision } : {}),
       }),
     });
     let data: { answer?: string; ideaDraft?: IdeaChatDraft | null; error?: string };
@@ -641,6 +660,22 @@ export default function App() {
     if (!response.ok) throw new Error(data.error || 'No se pudo obtener una respuesta del chat.');
     if (!data.answer) throw new Error('El chat devolvió una respuesta vacía.');
     return { answer: data.answer, ideaDraft: data.ideaDraft ?? null };
+  };
+  const handleChatMessage = (
+    message: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }>
+  ) => sendChatMessage(message, history, chatIdeaId);
+  const requestTeamRecommendation = async (teamDecision: TeamRecommendationContext) => {
+    if (!allVotesConfirmed) {
+      throw new Error('La recomendación solo está disponible después de confirmar los tres votos.');
+    }
+    const { answer } = await sendChatMessage(
+      'Recomienda el tema de TFM que mejor encaja con las puntuaciones confirmadas. Cita la evidencia individual y del equipo, señala desacuerdos relevantes y ofrece una alternativa solo si procede.',
+      [],
+      null,
+      teamDecision
+    );
+    return answer;
   };
 
   if (isFirebaseAuthLoading || (authenticatedUser && isRemoteLoading)) {
@@ -730,6 +765,8 @@ export default function App() {
             }}
             onOpenCatalog={() => setActiveTab('catalogo')}
             onOpenChat={(id) => openChat(id)}
+            onOpenPresentation={() => setIsPresentationModalOpen(true)}
+            onRequestRecommendation={requestTeamRecommendation}
           />
         )}
         {activeTab === 'catalogo' && (
@@ -755,6 +792,12 @@ export default function App() {
         isOpen={isProposalModalOpen}
         onClose={() => setIsProposalModalOpen(false)}
         summary={tutorSummary}
+      />
+      <PresentationExportModal
+        isOpen={isPresentationModalOpen}
+        onClose={() => setIsPresentationModalOpen(false)}
+        ideas={presentationIdeas}
+        onNotify={showToast}
       />
       <IdeaChatPanel
         isOpen={isChatOpen}

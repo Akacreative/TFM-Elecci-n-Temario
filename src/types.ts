@@ -28,6 +28,33 @@ export interface MemberDecision {
   confirmed: boolean;
 }
 
+export interface TeamRecommendationVote {
+  interes: number;
+  confianza: number;
+}
+
+export interface TeamRecommendationCandidate {
+  code: string;
+  title: string;
+  family: string;
+  objective: number | null;
+  teamPreference: number;
+  finalScore: number;
+  favoriteCount: number;
+  votes: Record<MemberId, TeamRecommendationVote>;
+}
+
+export interface TeamRecommendationContext {
+  g: number;
+  candidates: TeamRecommendationCandidate[];
+  vetoes: Array<{
+    code: string;
+    title: string;
+    memberId: MemberId;
+    reason: string;
+  }>;
+}
+
 export interface DecisionProgress {
   memberId: MemberId;
   started: boolean;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, RotateCcw, ShieldAlert, Star } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
 import { TEAM_PROFILES } from '../data/initialData';
 import { getIdeaFamily, getIdeaPitch, getObjectiveScore } from '../data/objectiveEvidence';
 import type {
@@ -7,6 +7,7 @@ import type {
   IdeaItem,
   MemberDecision,
   MemberId,
+  TeamRecommendationContext,
 } from '../types';
 import {
   calculateDecisionCut,
@@ -17,6 +18,7 @@ import {
   type RankedDecisionIdea,
 } from '../utils/teamDecision';
 import { RiskIndicator } from './RiskIndicator';
+import { TeamVoteDashboard } from './TeamVoteDashboard';
 
 interface TeamDecisionFlowProps {
   ideas: IdeaItem[];
@@ -34,7 +36,9 @@ interface TeamDecisionFlowProps {
   onExportOwnVotes: () => void;
   onCopyTutorSummary: (ranked: RankedDecisionIdea[]) => void;
   onOpenCatalog: () => void;
-  onOpenChat: (ideaId: string) => void;
+  onOpenChat: (ideaId: string | null) => void;
+  onOpenPresentation: () => void;
+  onRequestRecommendation: (context: TeamRecommendationContext) => Promise<string>;
 }
 
 const EMPTY_SCORE = { interes: 0, confianza: 0 };
@@ -213,6 +217,8 @@ export function TeamDecisionFlow({
   onCopyTutorSummary,
   onOpenCatalog,
   onOpenChat,
+  onOpenPresentation,
+  onRequestRecommendation,
 }: TeamDecisionFlowProps) {
   const [activeIdeaIndex, setActiveIdeaIndex] = useState(0);
   const [search, setSearch] = useState('');
@@ -361,13 +367,39 @@ export function TeamDecisionFlow({
                     : 'Puntúa cada propuesta del corte. Tus notas se mantienen privadas hasta que confirmen los tres.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onExportOwnVotes}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
-          >
-            Exportar mis votos
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenChat(null)}
+              aria-label="Abrir chat general de ideas"
+              title="Chat general de ideas"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 sm:px-3"
+            >
+              <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+              <span className="sm:hidden">IA</span>
+              <span className="hidden sm:inline">Chat general</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPresentation}
+              aria-label="Crear y descargar presentación PDF"
+              title="Crear y descargar presentación PDF"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 sm:px-3"
+            >
+              <Presentation className="h-4 w-4" aria-hidden="true" />
+              <span>PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={onExportOwnVotes}
+              aria-label="Exportar mis votos"
+              title="Exportar solo tus elecciones y puntuaciones"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 sm:px-3"
+            >
+              <Copy className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Mis votos</span>
+            </button>
+          </div>
         </div>
         <div className="mt-5">
           <StatusAvatars currentMember={currentMember} progress={progress} />
@@ -799,6 +831,16 @@ export function TeamDecisionFlow({
               </p>
             </div>
           </section>
+          {teamFavorites && revealedScores && cut && (
+            <TeamVoteDashboard
+              ideas={ideas}
+              favorites={teamFavorites}
+              scores={revealedScores}
+              ranking={ranking}
+              g={g}
+              onRequestRecommendation={onRequestRecommendation}
+            />
+          )}
           <section className="space-y-3">
             <header>
               <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Resultado · Top 3</p>

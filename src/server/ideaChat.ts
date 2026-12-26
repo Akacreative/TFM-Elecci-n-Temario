@@ -1,5 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
-import type { IdeaChatDraft, IdeaItem, MemberId } from '../types';
+import type {
+  IdeaChatDraft,
+  IdeaItem,
+  MemberId,
+  TeamRecommendationContext,
+  TeamRecommendationVote,
+} from '../types';
 
 interface ChatTurn {
   role: 'user' | 'assistant';
@@ -11,6 +17,7 @@ interface IdeaChatRequest {
   history?: unknown;
   idea?: unknown;
   catalog?: unknown;
+  teamDecision?: unknown;
 }
 
 interface IdeaChatResponse {
@@ -246,6 +253,79 @@ function decodeCatalog(value: unknown): Array<Pick<IdeaItem, 'code' | 'title'>> 
   });
 }
 
+function decodeTeamDecision(value: unknown): TeamRecommendationContext | null {
+  if (!isRecord(value) || !Array.isArray(value.candidates) || !Array.isArray(value.vetoes)) {
+    return null;
+  }
+  const g = value.g;
+  if (typeof g !== 'number' || !Number.isFinite(g) || g < 0 || g > 100) return null;
+  if (value.candidates.length === 0 || value.candidates.length > 18 || value.vetoes.length > 3) {
+    return null;
+  }
+
+  const candidates = value.candidates.flatMap((candidate): TeamRecommendationContext['candidates'] => {
+    if (!isRecord(candidate) || !isRecord(candidate.votes)) return [];
+    const code = cleanText(candidate.code, 40);
+    const title = cleanText(candidate.title, 140);
+    const family = cleanText(candidate.family, 100);
+    const objective = candidate.objective;
+    const teamPreference = candidate.teamPreference;
+    const finalScore = candidate.finalScore;
+    const favoriteCount = candidate.favoriteCount;
+    const votes = {} as Record<MemberId, TeamRecommendationVote>;
+    for (const memberId of ['A', 'B', 'C'] as const) {
+      const vote = candidate.votes[memberId];
+      if (!isRecord(vote)) return [];
+      const { interes, confianza } = vote;
+      if (
+        typeof interes !== 'number' || !Number.isInteger(interes) || interes < 1 || interes > 5 ||
+        typeof confianza !== 'number' || !Number.isInteger(confianza) || confianza < 1 || confianza > 5
+      ) {
+        return [];
+      }
+      votes[memberId] = { interes, confianza };
+    }
+    if (
+      !code || !title || !family ||
+      (objective !== null &&
+        (typeof objective !== 'number' || !Number.isFinite(objective) || objective < 0 || objective > 100)) ||
+      typeof teamPreference !== 'number' || !Number.isFinite(teamPreference) ||
+      teamPreference < 0 || teamPreference > 100 ||
+      typeof finalScore !== 'number' || !Number.isFinite(finalScore) ||
+      finalScore < 0 || finalScore > 100 ||
+      typeof favoriteCount !== 'number' || !Number.isInteger(favoriteCount) ||
+      favoriteCount < 0 || favoriteCount > 3
+    ) {
+      return [];
+    }
+    return [{
+      code,
+      title,
+      family,
+      objective,
+      teamPreference,
+      finalScore,
+      favoriteCount,
+      votes,
+    }];
+  });
+  if (candidates.length !== value.candidates.length) return null;
+
+  const vetoes = value.vetoes.flatMap((veto): TeamRecommendationContext['vetoes'] => {
+    if (!isRecord(veto)) return [];
+    const code = cleanText(veto.code, 40);
+    const title = cleanText(veto.title, 140);
+    const reason = cleanText(veto.reason, 500);
+    const memberId = veto.memberId;
+    return code && title && reason &&
+      (memberId === 'A' || memberId === 'B' || memberId === 'C')
+      ? [{ code, title, reason, memberId }]
+      : [];
+  });
+  if (vetoes.length !== value.vetoes.length) return null;
+  return { g, candidates, vetoes };
+}
+
 function errorResponse(error: unknown): { status: number; body: IdeaChatResponse } {
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes('429') || message.toLowerCase().includes('quota')) {
@@ -286,6 +366,12 @@ export async function handleIdeaChatRequest(
   if (!message) {
     return { status: 400, body: { error: 'Escribe un mensaje de hasta 1500 caracteres.' } };
   }
+  const teamDecision = body.teamDecision === undefined
+    ? null
+    : decodeTeamDecision(body.teamDecision);
+  if (body.teamDecision !== undefined && !teamDecision) {
+    return { status: 400, body: { error: 'Los datos de votación para la recomendación no son válidos.' } };
+  }
   if (!process.env.GEMINI_API_KEY?.trim()) {
     return {
       status: 503,
@@ -317,7 +403,15 @@ export async function handleIdeaChatRequest(
     idea
       ? `La conversación trata sobre esta propuesta: ${JSON.stringify(idea)}`
       : 'La conversación es general; ayuda a comparar temas, plantear preguntas y explorar nuevas ideas.',
-    `Catálogo actual (no repitas propuestas existentes): ${JSON.stringify(catalog)}`,
+    teamDecision
+      ? `Catálogo actual: ${JSON.stringify(catalog)}`
+      : `Catálogo actual (no repitas propuestas existentes): ${JSON.stringify(catalog)}`,
+    ...(teamDecision
+      ? [
+          'El usuario pide una recomendación del equipo. Los miembros son A=Aimane, B=Stalin Jaramillo y C=José Antonio. Usa exclusivamente estas puntuaciones confirmadas de los tres y las métricas calculadas; no inventes preferencias. Explica por qué encaja, señala cualquier desacuerdo y ofrece una alternativa solo si aporta valor. No cambies votos ni presentes la recomendación como decisión obligatoria.',
+          `Datos confirmados de la decisión: ${JSON.stringify(teamDecision)}`,
+        ]
+      : []),
     'Si el usuario pide explícitamente formular una propuesta nueva para el catálogo, responde además con un borrador completo y viable en ideaDraft. Si no lo pide, ideaDraft debe ser null. El usuario tendrá que revisarlo y aprobarlo antes de añadirlo.',
     'Para ideas nuevas, distingue datos públicos de datos que requieren permiso; explica limitaciones y un Plan B. El reparto debe proponer tareas diferenciadas para A (Aimane), B (Stalin) y C (José Antonio).',
     'Devuelve exclusivamente el JSON del esquema solicitado.',

@@ -1,41 +1,51 @@
 import { useMemo, useState } from 'react';
-import { Download, LoaderCircle, Mail, Presentation, X } from 'lucide-react';
-import type { ScoredIdea } from '../types';
+import { Download, LoaderCircle, Presentation, X } from 'lucide-react';
+import type { IdeaItem } from '../types';
+import { getIdeaFamily } from '../data/objectiveEvidence';
 import { createLocalPdfPresentation } from '../utils/localPresentation';
-import { downloadPresentation, emailPresentation } from '../utils/presentationDelivery';
+import { downloadPresentation } from '../utils/presentationDelivery';
+import { RiskIndicator } from './RiskIndicator';
 
 interface PresentationExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  ranked: ScoredIdea[];
-  onConnectGoogleMail: () => Promise<string>;
+  ideas: IdeaItem[];
   onNotify: (type: 'success' | 'error', text: string) => void;
 }
 
 export function PresentationExportModal({
   isOpen,
   onClose,
-  ranked,
-  onConnectGoogleMail,
+  ideas,
   onNotify,
 }: PresentationExportModalProps) {
-  const available = useMemo(() => ranked.slice(0, 10), [ranked]);
+  const available = useMemo(() => ideas, [ideas]);
+  const suggestedIds = useMemo(() => {
+    const families = new Set<string>();
+    const selected: string[] = [];
+    for (const idea of available) {
+      const family = getIdeaFamily(idea);
+      if (families.has(family)) continue;
+      families.add(family);
+      selected.push(idea.id);
+      if (selected.length === 3) break;
+    }
+    return selected;
+  }, [available]);
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
-  const [email, setEmail] = useState('');
-  const [workingAction, setWorkingAction] = useState<'download' | 'email' | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   if (!isOpen) return null;
 
   const selected = available.filter((item) =>
     selectedIds === null
-      ? item.rank <= 3
-      : selectedIds.includes(item.idea.id)
+      ? suggestedIds.includes(item.id)
+      : selectedIds.includes(item.id)
   );
 
   const toggleIdea = (id: string) => {
     setSelectedIds((current) => {
-      const active = current ??
-        available.filter((item) => item.rank <= 3).map((item) => item.idea.id);
+      const active = current ?? suggestedIds;
       return active.includes(id)
         ? active.filter((ideaId) => ideaId !== id)
         : active.length < 10
@@ -44,41 +54,25 @@ export function PresentationExportModal({
     });
   };
 
-  const generate = async (action: 'download' | 'email') => {
-    const sendToEmail = action === 'email';
+  const generate = async () => {
     if (!selected.length) {
       onNotify('error', 'Selecciona al menos una propuesta para la presentación.');
       return;
     }
-    if (sendToEmail && !email.trim()) {
-      onNotify('error', 'Escribe el correo al que quieres enviar la presentación.');
-      return;
-    }
-    setWorkingAction(action);
+    setIsGenerating(true);
     try {
       const presentation = await createLocalPdfPresentation(selected);
-      if (sendToEmail) {
-        const accessToken = await onConnectGoogleMail();
-        await emailPresentation(
-          accessToken,
-          email,
-          presentation.filename,
-          presentation.blob
-        );
-        onNotify('success', `Presentación enviada a ${email.trim()}.`);
-      } else {
-        downloadPresentation(presentation.blob, presentation.filename);
-        onNotify('success', 'Presentación descargada en PDF.');
-      }
+      downloadPresentation(presentation.blob, presentation.filename);
+      onNotify('success', 'Presentación descargada en PDF.');
     } catch (error) {
       onNotify(
         'error',
         error instanceof Error
           ? error.message
-          : 'No se pudo crear o enviar la presentación.'
+          : 'No se pudo crear la presentación PDF.'
       );
     } finally {
-      setWorkingAction(null);
+      setIsGenerating(false);
     }
   };
 
@@ -101,10 +95,10 @@ export function PresentationExportModal({
               Presentación PDF
             </p>
             <h2 id="presentation-modal-title" className="mt-1 font-display text-lg font-semibold text-slate-950">
-              Descargar o enviar propuestas
+              Crear una presentación visual
             </h2>
             <p className="mt-1 text-sm leading-5 text-slate-600">
-              Descarga el PDF directamente en tu dispositivo. Enviar por correo es opcional.
+              Selecciona las propuestas y descarga el PDF directamente en este dispositivo.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 text-slate-500 hover:bg-slate-100">
@@ -119,42 +113,36 @@ export function PresentationExportModal({
             <>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-900">Propuestas incluidas</h3>
-                <span className="text-xs text-slate-500">Elige hasta 10; el Top 3 está marcado inicialmente.</span>
+                <span className="text-xs text-slate-500">Hasta 10; se sugieren 3 familias distintas.</span>
               </div>
               <div className="max-h-56 space-y-2 overflow-y-auto">
-                {available.map((item) => {
-                  const checked = selectedIds === null
-                    ? item.rank <= 3
-                    : selectedIds.includes(item.idea.id);
+                {available.map((idea) => {
+                  const checked = selected.includes(idea);
                   return (
-                    <label key={item.idea.id} className="flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 p-3 hover:bg-slate-50">
+                    <label key={idea.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+                      checked ? 'border-[#7C1D30]/30 bg-[#FAF2F4]/70' : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}>
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() => toggleIdea(item.idea.id)}
-                        className="mt-1 accent-[#7C1D30]"
+                        onChange={() => toggleIdea(idea.id)}
+                        className="mt-1 h-4 w-4 accent-[#7C1D30]"
                       />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium text-slate-900">#{item.rank} · {item.idea.title}</span>
-                        <span className="block text-xs text-slate-500">{item.finalScore.toFixed(1)}/100 · {item.idea.sector}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-slate-900">#{idea.code} · {idea.title}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span>{getIdeaFamily(idea)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{idea.sector}</span>
+                          <RiskIndicator level={idea.dataRisk} compact />
+                        </span>
                       </span>
                     </label>
                   );
                 })}
               </div>
-              <label className="block">
-                <span className="text-sm font-medium text-slate-800">Correo destinatario (solo para enviar)</span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nombre@ejemplo.com"
-                  autoComplete="email"
-                  className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2.5 text-sm focus:border-[#7C1D30] focus:outline-none"
-                />
-              </label>
-              <p className="text-xs leading-5 text-slate-500">
-                Descargar no requiere cuenta de Google ni correo. Si eliges enviar, Google pedirá autorización para usar Gmail.
+              <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600">
+                El PDF se crea y descarga localmente. No requiere correo ni permisos de Google.
               </p>
             </>
           )}
@@ -163,21 +151,12 @@ export function PresentationExportModal({
         <footer className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
           <button
             type="button"
-            disabled={workingAction !== null || selected.length === 0}
-            onClick={() => void generate('download')}
+            disabled={isGenerating || selected.length === 0}
+            onClick={() => void generate()}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
-            {workingAction === 'download' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-            Descargar PDF
-          </button>
-          <button
-            type="button"
-            disabled={workingAction !== null || selected.length === 0 || !email.trim()}
-            onClick={() => void generate('email')}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white hover:bg-[#5F1423] disabled:opacity-50"
-          >
-            {workingAction === 'email' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Mail className="h-4 w-4" aria-hidden="true" />}
-            Enviar PDF por correo
+            {isGenerating ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+            {isGenerating ? 'Preparando PDF…' : `Descargar PDF · ${selected.length}`}
           </button>
         </footer>
       </section>

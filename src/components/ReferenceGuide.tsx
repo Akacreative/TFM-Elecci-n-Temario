@@ -28,23 +28,23 @@ export function ReferenceGuide() {
         <ol className="mt-4 space-y-2.5 text-sm leading-relaxed text-slate-700">
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">1.</span>{' '}
-            Iniciad sesión con vuestro correo y contraseña. La cuenta asigna un único perfil; en <span className="font-semibold text-slate-950">Votación</span> podéis revisar las estimaciones iniciales o vaciar vuestros propios votos.
+            Iniciad sesión con vuestro correo y contraseña. La cuenta asigna un único perfil para Aimane, Stalin Jaramillo o José Antonio.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">2.</span>{' '}
-            Puntuad del 1 al 5 cada criterio, activad un bloqueo si veis riesgo grave en los datos o poca afinidad, escribid un motivo breve si ponéis 1, 5 o bloqueo, y pulsad <span className="font-semibold text-slate-950">Confirmar mi voto</span>.
+            En <span className="font-semibold text-slate-950">Tu turno</span>, elegid exactamente 3 favoritas y, si hace falta, un veto con motivo; después puntuad Interés y Confianza del 1 al 5.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">3.</span>{' '}
-            Los votos se guardan automáticamente en el espacio compartido. El resumen muestra las recomendaciones individuales y propone un consenso cuando los tres hayáis completado y confirmado votos reales.
+            Confirmad en privado. Las notas de los demás permanecen ocultas hasta que confirmen los tres; entonces aparece el dashboard comparativo.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">4.</span>{' '}
-            En <span className="font-semibold text-slate-950">Resumen</span>, ajustad qué criterios importan más al grupo y probad la opción para equilibrar votantes estrictos y generosos. Pulsad en cualquier idea para ver paso a paso cómo sale su nota.
+            En el dashboard podéis descargar la tabla de votos en CSV y pedir a la IA una recomendación basada en las puntuaciones de los tres.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">5.</span>{' '}
-            Usad <span className="font-semibold text-slate-950">Diagnosticar desacuerdos y adaptar alcance</span> para ver tensiones y preguntas del tribunal, y pulsad <span className="font-semibold text-slate-950">Resumen 13 ene</span> para copiar el texto final.
+            Consultad el resultado por familias, copiad el resumen para el tutor o preparad el PDF visual para descargarlo en el dispositivo.
           </li>
         </ol>
       </section>
