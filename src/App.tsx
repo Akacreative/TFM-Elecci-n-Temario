@@ -104,6 +104,7 @@ export default function App() {
   const ideas = workspace.ideas;
   const [ownDecision, setOwnDecision] = useState<MemberDecision>(createEmptyMemberDecision);
   const [progress, setProgress] = useState<Record<MemberId, DecisionProgress>>(EMPTY_PROGRESS);
+  const [remoteProgressRevision, setRemoteProgressRevision] = useState(0);
   const [teamFavorites, setTeamFavorites] = useState<FavoriteBallots | null>(null);
   const [revealedScores, setRevealedScores] = useState<MemberScoreBallots | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('turno');
@@ -192,6 +193,7 @@ export default function App() {
         setWorkspace(normalizedWorkspace);
         setOwnDecision(decision);
         setProgress(loadedProgress);
+        setRemoteProgressRevision((revision) => revision + 1);
         setTeamFavorites(null);
         setRevealedScores(null);
         lastSavedWorkspace.current = JSON.stringify(normalizedWorkspace);
@@ -284,7 +286,10 @@ export default function App() {
     let active = true;
     const unsubscribe = subscribeToDecisionProgress(
       (remoteProgress) => {
-        if (active) setProgress(remoteProgress);
+        if (active) {
+          setProgress(remoteProgress);
+          setRemoteProgressRevision((revision) => revision + 1);
+        }
       },
       (error) => {
         if (active) {
@@ -351,7 +356,10 @@ export default function App() {
     setIsDecisionLoading(true);
     loadTeamFavoriteBallots()
       .then((ballots) => {
-        if (active) setTeamFavorites(ballots);
+        if (active) {
+          setTeamFavorites(ballots);
+          setDecisionLoadError(null);
+        }
       })
       .catch((error: unknown) => {
         if (active) {
@@ -368,7 +376,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authenticatedUser, remoteReady, allPhaseOneConfirmed]);
+  }, [authenticatedUser, remoteReady, allPhaseOneConfirmed, remoteProgressRevision]);
 
   useEffect(() => {
     if (!authenticatedUser || !remoteReady || !allVotesConfirmed) {
@@ -379,7 +387,10 @@ export default function App() {
     setIsDecisionLoading(true);
     loadRevealedTeamScores()
       .then((scores) => {
-        if (active) setRevealedScores(scores);
+        if (active) {
+          setRevealedScores(scores);
+          setDecisionLoadError(null);
+        }
       })
       .catch((error: unknown) => {
         if (active) {
@@ -396,7 +407,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authenticatedUser, remoteReady, allVotesConfirmed]);
+  }, [authenticatedUser, remoteReady, allVotesConfirmed, remoteProgressRevision]);
 
   const decisionSignature = useMemo(
     () => JSON.stringify(ownDecision),
@@ -616,6 +627,7 @@ export default function App() {
       setActiveTab('turno');
       setOwnDecision(createEmptyMemberDecision());
       setProgress(EMPTY_PROGRESS);
+      setRemoteProgressRevision(0);
       setTeamFavorites(null);
       setRevealedScores(null);
     }

@@ -195,6 +195,285 @@ function StatusAvatars({
   );
 }
 
+interface ScoreIdeasPanelProps {
+  ideas: IdeaItem[];
+  scores: MemberDecision['scores'];
+  confirmed: boolean;
+  allowFinalists: boolean;
+  onChangeScore: (ideaId: string, key: 'interes' | 'confianza', value: number) => void;
+  onConfirm: () => void;
+  onConfirmFinalists: (ideaIds: string[]) => void;
+  onReopen: () => void;
+  onOpenIdeaExplorer: (ideaId: string) => void;
+}
+
+function ScoreIdeasPanel({
+  ideas,
+  scores,
+  confirmed,
+  allowFinalists,
+  onChangeScore,
+  onConfirm,
+  onConfirmFinalists,
+  onReopen,
+  onOpenIdeaExplorer,
+}: ScoreIdeasPanelProps) {
+  const [activeIdeaIndex, setActiveIdeaIndex] = useState(0);
+  const [finalistIds, setFinalistIds] = useState<string[] | null>(null);
+  const completedCount = ideas.filter((idea) => isScoreComplete(scores[idea.id])).length;
+  const activeIdea = ideas[activeIdeaIndex];
+  const currentScore = activeIdea ? scores[activeIdea.id] ?? EMPTY_SCORE : EMPTY_SCORE;
+
+  const toggleFinalist = (ideaId: string) => {
+    setFinalistIds((current) => {
+      if (!current) return current;
+      return current.includes(ideaId)
+        ? current.filter((id) => id !== ideaId)
+        : current.length < 2
+          ? [...current, ideaId]
+          : current;
+    });
+  };
+
+  const moveFinalist = (ideaId: string, offset: -1 | 1) => {
+    setFinalistIds((current) => {
+      if (!current) return current;
+      const index = current.indexOf(ideaId);
+      const targetIndex = index + offset;
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) return current;
+      const next = [...current];
+      [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+      return next;
+    });
+  };
+
+  if (confirmed) {
+    return (
+      <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+        <p className="font-semibold">Voto confirmado.</p>
+        <p className="mt-1">Las notas siguen ocultas hasta que confirmen los tres.</p>
+        <button
+          type="button"
+          onClick={onReopen}
+          className="mt-3 min-h-10 rounded-xl border border-emerald-300 bg-white px-3 text-xs font-semibold"
+        >
+          Reabrir mis votos
+        </button>
+      </section>
+    );
+  }
+
+  if (finalistIds) {
+    const orderedIdeas = [
+      ...finalistIds.flatMap((ideaId) => ideas.filter((idea) => idea.id === ideaId)),
+      ...ideas.filter((idea) => !finalistIds.includes(idea.id)),
+    ];
+    return (
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div>
+          <h3 className="font-display text-lg font-bold text-slate-950">Elige 1–2 ideas finales</h3>
+          <p className="mt-1 text-sm leading-5 text-slate-600">
+            Pulsa la estrella para conservar hasta dos ideas. Puedes leer su explicación y ordenar la selección.
+          </p>
+          <p className="mt-2 text-xs font-semibold text-[#7C1D30]">{finalistIds.length}/2 seleccionadas</p>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {orderedIdeas.map((idea) => {
+            const finalistIndex = finalistIds.indexOf(idea.id);
+            return (
+              <div key={idea.id} className="flex items-center gap-2 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-slate-500">#{idea.code} · {getIdeaFamily(idea)}</p>
+                  <p className="text-sm font-semibold text-slate-900">{idea.title}</p>
+                  {finalistIndex >= 0 && (
+                    <p className="mt-1 text-[11px] font-bold text-[#7C1D30]">Prioridad {finalistIndex + 1}</p>
+                  )}
+                </div>
+                {finalistIndex >= 0 && (
+                  <div className="flex flex-col">
+                    <button
+                      type="button"
+                      disabled={finalistIndex === 0}
+                      aria-label={`Subir ${idea.title} en el orden final`}
+                      onClick={() => moveFinalist(idea.id, -1)}
+                      className="flex h-6 w-7 items-center justify-center rounded text-slate-500 disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={finalistIndex === finalistIds.length - 1}
+                      aria-label={`Bajar ${idea.title} en el orden final`}
+                      onClick={() => moveFinalist(idea.id, 1)}
+                      className="flex h-6 w-7 items-center justify-center rounded text-slate-500 disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={finalistIndex < 0 && finalistIds.length >= 2}
+                  aria-pressed={finalistIndex >= 0}
+                  aria-label={finalistIndex >= 0 ? `Quitar ${idea.title} de finalistas` : `Conservar ${idea.title} como finalista`}
+                  onClick={() => toggleFinalist(idea.id)}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border disabled:opacity-40 ${
+                    finalistIndex >= 0
+                      ? 'border-[#7C1D30] bg-[#7C1D30] text-white'
+                      : 'border-slate-300 bg-white text-slate-600'
+                  }`}
+                >
+                  <Star className="h-5 w-5" fill={finalistIndex >= 0 ? 'currentColor' : 'none'} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenIdeaExplorer(idea.id)}
+                  className="min-h-9 rounded-lg border border-slate-200 px-2 text-xs font-semibold text-slate-700"
+                >
+                  Ver ejemplo
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          disabled={finalistIds.length < 1}
+          onClick={() => onConfirmFinalists(finalistIds)}
+          className="min-h-12 w-full rounded-xl bg-[#7C1D30] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Confirmar {finalistIds.length} idea{finalistIds.length === 1 ? '' : 's'} finales
+        </button>
+        <button
+          type="button"
+          onClick={() => setFinalistIds(null)}
+          className="min-h-10 w-full rounded-xl text-sm font-semibold text-slate-600"
+        >
+          Volver a mis puntuaciones
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Puntuar · ≈3 min</p>
+          <h2 className="mt-1 font-display text-xl font-bold text-slate-950">
+            Idea {Math.min(activeIdeaIndex + 1, ideas.length)} de {ideas.length}
+          </h2>
+        </div>
+        <span className="text-xs font-semibold text-slate-600">{completedCount}/{ideas.length} listas</span>
+      </div>
+      {activeIdea && (
+        <article className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          {(() => {
+            const family = getIdeaFamily(activeIdea);
+            return (
+              <>
+                <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <span className="font-mono font-bold">#{activeIdea.code}</span>
+                  <span>Familia: {family}</span>
+                  <RiskIndicator level={activeIdea.dataRisk} compact />
+                </p>
+                <h3 className="mt-2 font-display text-xl font-bold leading-tight text-slate-950 sm:text-2xl">{activeIdea.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{getIdeaPitch(activeIdea)}</p>
+                <button
+                  type="button"
+                  onClick={() => onOpenIdeaExplorer(activeIdea.id)}
+                  className="mt-2 min-h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Ver explicación y ejemplo
+                </button>
+                {family === 'Olist' && (
+                  <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                    Aviso de incompatibilidad: #01, #02 y #09 comparten datos Olist; solo una puede ser el tema principal.
+                  </p>
+                )}
+                <EvidenceCard idea={activeIdea} />
+                <div className="mt-5 space-y-5">
+                  {([
+                    ['interes', 'Interés', '¿Me motiva trabajar 150 h en esto?'],
+                    ['confianza', 'Confianza', '¿Podemos ejecutarlo con lo que sabemos?'],
+                  ] as const).map(([key, label, question]) => (
+                    <fieldset key={key}>
+                      <legend className="text-sm font-bold text-slate-900">{label}</legend>
+                      <p className="mt-1 text-xs text-slate-600">{question}</p>
+                      <div className="mt-2 flex justify-between text-[11px] font-medium text-slate-500">
+                        <span>1 · Poco</span>
+                        <span>5 · Mucho</span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-5 gap-2">
+                        {[1, 2, 3, 4, 5].map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-label={`${label}: ${value} de 5`}
+                            aria-pressed={currentScore[key] === value}
+                            onClick={() => onChangeScore(activeIdea.id, key, value)}
+                            className={`min-h-12 rounded-xl border text-base font-bold ${
+                              currentScore[key] === value
+                                ? 'border-[#7C1D30] bg-[#7C1D30] text-white'
+                                : 'border-slate-300 bg-white text-slate-700'
+                            }`}
+                          >
+                            {value}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={!isScoreComplete(currentScore)}
+                  onClick={() => setActiveIdeaIndex((index) => Math.min(index + 1, ideas.length - 1))}
+                  className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {activeIdeaIndex === ideas.length - 1 ? 'Ir a confirmar mis votos' : 'Siguiente idea'}
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {activeIdeaIndex > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveIdeaIndex((index) => Math.max(index - 1, 0))}
+                    className="mt-2 min-h-10 w-full rounded-xl text-sm font-semibold text-slate-600"
+                  >
+                    <ChevronLeft className="mr-1 inline h-4 w-4" aria-hidden="true" />
+                    Idea anterior
+                  </button>
+                )}
+              </>
+            );
+          })()}
+        </article>
+      )}
+      {completedCount === ideas.length && (
+        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="text-sm font-semibold text-emerald-950">Todas tus ideas están puntuadas.</p>
+          {allowFinalists && ideas.length > 2 && (
+            <button
+              type="button"
+              onClick={() => setFinalistIds([])}
+              className="mt-3 min-h-11 w-full rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-900"
+            >
+              Elegir manualmente 1–2 ideas finales
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="mt-3 min-h-12 w-full rounded-xl bg-[#7C1D30] px-4 text-sm font-bold text-white"
+          >
+            Confirmar mi voto puntuado
+          </button>
+        </section>
+      )}
+    </section>
+  );
+}
+
 function FormulaHelp() {
   const [open, setOpen] = useState(false);
   return (
@@ -240,7 +519,6 @@ export function TeamDecisionFlow({
   onOpenPresentation,
   onRequestRecommendation,
 }: TeamDecisionFlowProps) {
-  const [activeIdeaIndex, setActiveIdeaIndex] = useState(0);
   const [search, setSearch] = useState('');
   const [showOnlyFavoritesList, setShowOnlyFavoritesList] = useState(false);
   const [isIdeaExplorerOpen, setIsIdeaExplorerOpen] = useState(false);
@@ -254,9 +532,14 @@ export function TeamDecisionFlow({
     (memberId) => progress[memberId].phaseOneConfirmed
   );
   const allConfirmed = MEMBER_ORDER.every((memberId) => progress[memberId].confirmed);
-  const activePhase = allConfirmed ? 2 : allPhaseOneConfirmed ? 1 : 0;
+  const scoreAllIdeas =
+    ownDecision.decisionMode === 'score' &&
+    ownDecision.phaseOneConfirmed &&
+    ownDecision.favoriteLimit === ideas.length &&
+    ownDecision.favorites.length === ideas.length;
+  const activePhase = allConfirmed ? 2 : allPhaseOneConfirmed || scoreAllIdeas ? 1 : 0;
   const phases = [
-    { label: 'Favoritas', time: '≈2 min + guía opcional' },
+    { label: scoreAllIdeas ? 'Preparación' : 'Favoritas', time: scoreAllIdeas ? 'Catálogo completo' : '≈2 min + guía opcional' },
     { label: 'Puntuar', time: '≈3 min' },
     { label: 'Resultado', time: 'Resumen' },
   ];
@@ -279,15 +562,12 @@ export function TeamDecisionFlow({
       : [],
     [cut, ideas]
   );
-  const phaseTwoComplete = roundIdeas.every((idea) =>
-    isScoreComplete(ownDecision.scores[idea.id])
-  );
-  const currentScore = roundIdeas[activeIdeaIndex]
-    ? ownDecision.scores[roundIdeas[activeIdeaIndex].id] ?? EMPTY_SCORE
-    : EMPTY_SCORE;
+  const scoringIdeas = scoreAllIdeas ? ideas : roundIdeas;
   const statusesStarted = MEMBER_ORDER.filter((memberId) => progress[memberId].started).length;
   const statusLabel = allConfirmed
     ? 'Resultado'
+    : scoreAllIdeas
+      ? 'Fase 2 · Puntuar'
     : !ownDecision.phaseOneConfirmed
       ? 'Fase 1 · Favoritas'
       : !allPhaseOneConfirmed
@@ -328,14 +608,15 @@ export function TeamDecisionFlow({
     if (
       ownDecision.phaseOneConfirmed &&
       !phaseOneWasConfirmed.current &&
-      selectedIdeas.length > 0
+      ownDecision.decisionMode === 'direct' &&
+      selectedIdeas.length > 2
     ) {
       setIdeaExplorerIdeaId(null);
       setShowSelectedFavorites(true);
       setIsIdeaExplorerOpen(true);
     }
     phaseOneWasConfirmed.current = ownDecision.phaseOneConfirmed;
-  }, [ownDecision.phaseOneConfirmed, selectedIdeas.length]);
+  }, [ownDecision.decisionMode, ownDecision.phaseOneConfirmed, selectedIdeas.length]);
   const openIdeaExplorer = (ideaId: string | null = null) => {
     setIdeaExplorerIdeaId(ideaId);
     setShowSelectedFavorites(false);
@@ -351,8 +632,38 @@ export function TeamDecisionFlow({
       started: ownDecision.started || Boolean(patch.started),
     });
   };
+  const chooseDecisionMode = (mode: MemberDecision['decisionMode']) => {
+    if (mode === 'direct') {
+      updateDecision({ decisionMode: mode });
+      return;
+    }
+    updateDecision({
+      decisionMode: mode,
+      favoriteLimit: 18,
+      favorites: ideas.map((idea) => idea.id),
+      vetoes: {},
+      phaseOneConfirmed: true,
+      confirmed: false,
+      started: true,
+    });
+  };
+  const switchToDirectDecision = () => {
+    updateDecision({
+      decisionMode: 'direct',
+      favoriteLimit: 3,
+      favorites: getFavoritesForLimit(ideas, ownDecision.favorites, 3),
+      phaseOneConfirmed: false,
+      confirmed: false,
+      started: true,
+    });
+  };
   useEffect(() => {
-    if (initializedDefaultFavorites.current || ownDecision.phaseOneConfirmed || !ideas.length) return;
+    if (
+      initializedDefaultFavorites.current ||
+      ownDecision.decisionMode !== 'direct' ||
+      ownDecision.phaseOneConfirmed ||
+      !ideas.length
+    ) return;
     const favorites = getFavoritesForLimit(ideas, [], ownDecision.favoriteLimit);
     if (favorites.length === 0) return;
     initializedDefaultFavorites.current = true;
@@ -366,6 +677,7 @@ export function TeamDecisionFlow({
     ideas,
     onUpdateDecision,
     ownDecision,
+    ownDecision.decisionMode,
     ownDecision.phaseOneConfirmed,
   ]);
   const toggleFavorite = (ideaId: string) => {
@@ -412,18 +724,25 @@ export function TeamDecisionFlow({
       started: true,
     });
   };
-  const updateScore = (key: 'interes' | 'confianza', value: number) => {
-    const idea = roundIdeas[activeIdeaIndex];
-    if (!idea || ownDecision.confirmed) return;
+  const updateScore = (ideaId: string, key: 'interes' | 'confianza', value: number) => {
+    if (!scoringIdeas.some((idea) => idea.id === ideaId) || ownDecision.confirmed) return;
     updateDecision({
       scores: {
         ...ownDecision.scores,
-        [idea.id]: {
-          ...(ownDecision.scores[idea.id] ?? EMPTY_SCORE),
+        [ideaId]: {
+          ...(ownDecision.scores[ideaId] ?? EMPTY_SCORE),
           [key]: value,
         },
       },
       started: true,
+    });
+  };
+  const confirmFinalists = (ideaIds: string[]) => {
+    if (ideaIds.length < 1 || ideaIds.length > 2) return;
+    updateDecision({
+      favorites: ideaIds,
+      favoriteLimit: ideaIds.length === 1 ? 1 : 2,
+      confirmed: true,
     });
   };
   const setVetoReason = (ideaId: string, reason: string) => {
@@ -447,6 +766,8 @@ export function TeamDecisionFlow({
             <p className="mt-1.5 max-w-xl text-sm leading-6 text-rose-50">
               {allConfirmed
                 ? 'Los votos ya están revelados porque las tres personas confirmaron.'
+                : scoreAllIdeas
+                  ? 'Estás puntuando las 18 ideas directamente. Puedes abrir el portal de explicación en cualquier momento.'
                 : !ownDecision.phaseOneConfirmed
                   ? `Elige ${ownDecision.favoriteLimit} favoritas en privado. Nadie verá tus elecciones antes de cerrar esta fase.`
                   : !allPhaseOneConfirmed
@@ -591,7 +912,7 @@ export function TeamDecisionFlow({
         </div>
       </section>
 
-      {!allPhaseOneConfirmed && !allConfirmed && (
+      {!allPhaseOneConfirmed && !allConfirmed && !scoreAllIdeas && (
         <section className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -637,14 +958,14 @@ export function TeamDecisionFlow({
             <div role="radiogroup" aria-label="Método de decisión" className="mt-2 grid gap-2 sm:grid-cols-2">
               {([
                 ['direct', 'Decidir directamente', 'Tu orden de favoritas será tu voto; no tienes que puntuar.'],
-                ['score', 'Comparar puntuando', 'Después podrás puntuar Interés y Confianza para las ideas del corte.'],
+                ['score', 'Puntuar desde el inicio', 'Abre la puntuación de las 18 ideas; no tienes que marcar favoritas.'],
               ] as const).map(([mode, label, description]) => (
                 <button
                   key={mode}
                   type="button"
                   role="radio"
                   aria-checked={ownDecision.decisionMode === mode}
-                  onClick={() => updateDecision({ decisionMode: mode })}
+                  onClick={() => chooseDecisionMode(mode)}
                   className={`min-h-20 rounded-xl border p-3 text-left ${
                     ownDecision.decisionMode === mode
                       ? 'border-[#7C1D30] bg-[#FAF2F4]'
@@ -883,7 +1204,37 @@ export function TeamDecisionFlow({
         </section>
       )}
 
-      {ownDecision.phaseOneConfirmed && !allPhaseOneConfirmed && !allConfirmed && (
+      {scoreAllIdeas && !allPhaseOneConfirmed && !allConfirmed && (
+        <section className="space-y-4 rounded-2xl border border-[#7C1D30]/20 bg-[#FAF2F4] p-4">
+          <div>
+            <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Puntuación individual · 18 ideas</p>
+            <h2 className="mt-1 font-display text-xl font-bold text-slate-950">Puntúa el catálogo completo</h2>
+            <p className="mt-1 text-sm leading-5 text-slate-600">
+              No hace falta marcar favoritas. Las explicaciones y ejemplos están disponibles idea por idea; tus notas permanecen privadas mientras el equipo decide.
+            </p>
+            <button
+              type="button"
+              onClick={switchToDirectDecision}
+              className="mt-3 min-h-10 rounded-xl border border-[#7C1D30]/30 bg-white px-3 text-xs font-semibold text-[#7C1D30]"
+            >
+              Cambiar a decisión directa
+            </button>
+          </div>
+          <ScoreIdeasPanel
+            ideas={ideas}
+            scores={ownDecision.scores}
+            confirmed={ownDecision.confirmed}
+            allowFinalists
+            onChangeScore={updateScore}
+            onConfirm={() => updateDecision({ confirmed: true })}
+            onConfirmFinalists={confirmFinalists}
+            onReopen={() => updateDecision({ confirmed: false })}
+            onOpenIdeaExplorer={(ideaId) => openIdeaExplorer(ideaId)}
+          />
+        </section>
+      )}
+
+      {ownDecision.phaseOneConfirmed && !allPhaseOneConfirmed && !allConfirmed && !scoreAllIdeas && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Fase 1 · completada</p>
           <h2 className="mt-1 font-display text-xl font-bold text-slate-950">Esperando las elecciones del equipo</h2>
@@ -897,6 +1248,15 @@ export function TeamDecisionFlow({
               className="mt-4 min-h-11 rounded-xl border border-[#7C1D30] bg-white px-4 text-sm font-semibold text-[#7C1D30]"
             >
               Puntuar después para comparar
+            </button>
+          )}
+          {ownDecision.decisionMode === 'score' && !scoreAllIdeas && (
+            <button
+              type="button"
+              onClick={() => updateDecision({ decisionMode: 'direct', confirmed: true })}
+              className="mt-4 min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700"
+            >
+              Volver a mi decisión directa
             </button>
           )}
           <div className="mt-4">
@@ -931,6 +1291,16 @@ export function TeamDecisionFlow({
                 </p>
               </section>
 
+              {scoreAllIdeas && (
+                <button
+                  type="button"
+                  onClick={switchToDirectDecision}
+                  className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
+                >
+                  Cambiar a decisión directa
+                </button>
+              )}
+
               {roundIdeas.length > 0 && ownDecision.decisionMode === 'direct' ? (
                 <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
                   <p className="text-sm font-semibold text-emerald-950">Tu decisión directa está guardada.</p>
@@ -945,130 +1315,18 @@ export function TeamDecisionFlow({
                     Puntuar ahora
                   </button>
                 </section>
-              ) : roundIdeas.length > 0 && !ownDecision.confirmed ? (
-                <section className="space-y-4">
-                  {ownDecision.confirmed ? (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-                      Voto confirmado. El resultado seguirá oculto hasta que confirmen los tres.
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Fase 2 · Puntuar · ≈3 min</p>
-                          <h2 className="mt-1 font-display text-xl font-bold text-slate-950">
-                            Idea {Math.min(activeIdeaIndex + 1, roundIdeas.length)} de {roundIdeas.length}
-                          </h2>
-                        </div>
-                        <span className="text-xs font-semibold text-slate-600">
-                          {roundIdeas.filter((idea) => isScoreComplete(ownDecision.scores[idea.id])).length}/{roundIdeas.length} listas
-                        </span>
-                      </div>
-                      {roundIdeas[activeIdeaIndex] && (
-                        <article className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-                          {(() => {
-                            const idea = roundIdeas[activeIdeaIndex];
-                            const family = getIdeaFamily(idea);
-                            return (
-                              <>
-                                <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                                  <span className="font-mono font-bold">#{idea.code}</span>
-                                  <span>Familia: {family}</span>
-                                  <RiskIndicator level={idea.dataRisk} compact />
-                                  {rescuedIdeas[idea.id] && (
-                                    <span className="rounded-full bg-sky-50 px-2 py-1 text-sky-800">
-                                      Rescatada por {TEAM_PROFILES.find((item) => item.id === rescuedIdeas[idea.id])?.shortLabel}
-                                    </span>
-                                  )}
-                                </p>
-                                <h3 className="mt-2 font-display text-xl font-bold leading-tight text-slate-950 sm:text-2xl">{idea.title}</h3>
-                                <p className="mt-2 text-sm leading-6 text-slate-600">{getIdeaPitch(idea)}</p>
-                                <button
-                                  type="button"
-                                  onClick={() => openIdeaExplorer(idea.id)}
-                                  className="mt-2 min-h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                                >
-                                  Ver explicación y ejemplo
-                                </button>
-                                {family === 'Olist' && (
-                                  <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-                                    Aviso de incompatibilidad: #01, #02 y #09 comparten datos Olist; solo una puede ser el tema principal.
-                                  </p>
-                                )}
-                                <EvidenceCard idea={idea} />
-                                <div className="mt-5 space-y-5">
-                                  {([
-                                    ['interes', 'Interés', '¿Me motiva trabajar 150 h en esto?'],
-                                    ['confianza', 'Confianza', '¿Podemos ejecutarlo con lo que sabemos?'],
-                                  ] as const).map(([key, label, question]) => (
-                                    <fieldset key={key}>
-                                      <legend className="text-sm font-bold text-slate-900">{label}</legend>
-                                      <p className="mt-1 text-xs text-slate-600">{question}</p>
-                                      <div className="mt-2 flex justify-between text-[11px] font-medium text-slate-500">
-                                        <span>1 · Poco</span>
-                                        <span>5 · Mucho</span>
-                                      </div>
-                                      <div className="mt-2 grid grid-cols-5 gap-2">
-                                        {[1, 2, 3, 4, 5].map((value) => (
-                                          <button
-                                            key={value}
-                                            type="button"
-                                            aria-label={`${label}: ${value} de 5`}
-                                            aria-pressed={currentScore[key] === value}
-                                            onClick={() => updateScore(key, value)}
-                                            className={`min-h-12 rounded-xl border text-base font-bold ${
-                                              currentScore[key] === value
-                                                ? 'border-[#7C1D30] bg-[#7C1D30] text-white'
-                                                : 'border-slate-300 bg-white text-slate-700'
-                                            }`}
-                                          >
-                                            {value}
-                                          </button>
-                                        ))}
-                                      </div>
-                                    </fieldset>
-                                  ))}
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={!isScoreComplete(currentScore)}
-                                  onClick={() => setActiveIdeaIndex((index) => Math.min(index + 1, roundIdeas.length - 1))}
-                                  className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  {activeIdeaIndex === roundIdeas.length - 1 ? 'Ir a confirmar mis votos' : 'Siguiente idea'}
-                                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                                {activeIdeaIndex > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveIdeaIndex((index) => Math.max(index - 1, 0))}
-                                    className="mt-2 min-h-10 w-full rounded-xl text-sm font-semibold text-slate-600"
-                                  >
-                                    <ChevronLeft className="mr-1 inline h-4 w-4" aria-hidden="true" />
-                                    Idea anterior
-                                  </button>
-                                )}
-                              </>
-                            );
-                          })()}
-                        </article>
-                      )}
-
-                      {activeIdeaIndex === roundIdeas.length - 1 && phaseTwoComplete && (
-                        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                          <p className="text-sm font-semibold text-emerald-950">Todas tus ideas del corte están puntuadas.</p>
-                          <button
-                            type="button"
-                            onClick={() => updateDecision({ confirmed: true })}
-                            className="mt-3 min-h-12 w-full rounded-xl bg-[#7C1D30] px-4 text-sm font-bold text-white"
-                          >
-                            Confirmar mi voto
-                          </button>
-                        </section>
-                      )}
-                    </>
-                  )}
-                </section>
+              ) : roundIdeas.length > 0 ? (
+                <ScoreIdeasPanel
+                  ideas={scoringIdeas}
+                  scores={ownDecision.scores}
+                  confirmed={ownDecision.confirmed}
+                  allowFinalists={scoreAllIdeas}
+                  onChangeScore={updateScore}
+                  onConfirm={() => updateDecision({ confirmed: true })}
+                  onConfirmFinalists={confirmFinalists}
+                  onReopen={() => updateDecision({ confirmed: false })}
+                  onOpenIdeaExplorer={(ideaId) => openIdeaExplorer(ideaId)}
+                />
               ) : ownDecision.confirmed ? (
                 <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                   <p className="font-semibold">Voto confirmado.</p>

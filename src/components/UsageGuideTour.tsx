@@ -32,8 +32,8 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Tu turno: votación en dos fases',
     description:
-      'Cada persona puede elegir entre decisión directa o comparación puntuable, conservar de 1 a 18 ideas en orden y revisar las seleccionadas con ejemplos. En la decisión directa no hace falta puntuar; al comparar, se puntúa Interés y Confianza del 1 al 5.',
-    note: 'Cada persona elige su propia cantidad. Las puntuaciones permanecen ocultas hasta que confirmen los tres.',
+      'En decisión directa, conserva de 1 a 18 ideas en orden y puedes puntuar el corte después. Si eliges puntuación desde el inicio, no marcas favoritas: puntúas las 18 ideas y puedes abrir explicaciones y ejemplos cuando quieras.',
+    note: 'Después de puntuar puedes confirmar el resultado o elegir y ordenar manualmente 1–2 finalistas. Las notas permanecen ocultas hasta que confirmen los tres.',
     Icon: CheckSquare,
   },
   {

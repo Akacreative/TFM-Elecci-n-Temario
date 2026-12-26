@@ -92,8 +92,8 @@ export function TeamVoteDashboard({
             favorites[memberId].decisionMode === 'direct' ? 'Decisión directa' : 'Puntuación',
             favorites[memberId].favorites.includes(idea.id) ? 'Sí' : 'No',
             position < 0 ? null : position + 1,
-            vote?.interes ?? null,
-            vote?.confianza ?? null,
+            vote && vote.interes > 0 ? vote.interes : null,
+            vote && vote.confianza > 0 ? vote.confianza : null,
             vetoes.find((veto) => veto.memberId === memberId)?.reason ?? '',
           ];
         }),
@@ -139,7 +139,7 @@ export function TeamVoteDashboard({
               priority: priority < 0 ? null : priority + 1,
             };
           } else {
-            if (!vote) return [];
+            if (!vote || vote.interes < 1 || vote.confianza < 1) return [];
             votes[memberId] = {
               interes: vote.interes,
               confianza: vote.confianza,
@@ -244,8 +244,8 @@ export function TeamVoteDashboard({
                           <p className="mt-1.5">Decisión directa</p>
                         ) : (
                           <>
-                            <p className="mt-1.5">Interés: {vote ? `${vote.interes}/5` : '—'}</p>
-                            <p>Confianza: {vote ? `${vote.confianza}/5` : '—'}</p>
+                            <p className="mt-1.5">Interés: {vote && vote.interes > 0 ? `${vote.interes}/5` : '—'}</p>
+                            <p>Confianza: {vote && vote.confianza > 0 ? `${vote.confianza}/5` : '—'}</p>
                           </>
                         )}
                         {veto && (

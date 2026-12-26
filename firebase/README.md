@@ -29,24 +29,24 @@ Firestore crea el espacio compartido al entrar el primer miembro autorizado.
 
 ## Privacidad de la decisión
 
-Las reglas solo permiten leer y escribir el documento de favoritas y
-puntuaciones propio mientras la fase correspondiente siga abierta. Las
-favoritas se habilitan para calcular el corte cuando los tres han confirmado
-la fase 1; las puntuaciones individuales solo se leen tras las tres
-confirmaciones finales. El progreso compartido muestra únicamente pendiente,
-votando o confirmado.
+Cada persona puede leer y actualizar sus propios votos. El resto del equipo
+solo puede leer las favoritas después de que los tres confirmen la fase 1 y las
+puntuaciones individuales después de las tres confirmaciones finales. El
+progreso compartido muestra únicamente pendiente, votando o confirmado.
 
 Si cambias las reglas, vuelve a publicarlas en Firebase. No publiques claves
 de cuenta de servicio ni credenciales privadas en el frontend.
 
 ## Uso de la app
 
-Cada persona puede elegir entre decisión directa o comparación puntuable,
-conservar entre 1 y 18 ideas en su orden de preferencia y añadir un veto con
-motivo. El recorrido interactivo explica con ejemplos las ideas conservadas.
-Quien elija decisión directa confirma sin puntuar; quien prefiera comparar
-puntúa Interés y Confianza para cada propuesta del corte. Las propuestas fuera
-de ronda permanecen en el catálogo y se pueden rescatar. Al confirmar los tres
+Cada persona puede elegir entre dos rutas. En decisión directa, conserva entre
+1 y 18 ideas en su orden de preferencia y puede revisar las seleccionadas con
+el recorrido de explicaciones y ejemplos. Si después quiere comparar, puede
+puntuar las ideas del corte del equipo. En la ruta de puntuación inicial, no
+marca favoritas: puntúa las 18 ideas y puede abrir el portal explicativo cuando
+lo necesite. Después de puntuar, puede confirmar el resultado puntuado o
+seleccionar y ordenar manualmente 1 o 2 finalistas. Las propuestas fuera de
+ronda permanecen en el catálogo y se pueden rescatar. Al confirmar los tres
 miembros, se muestra el
 resultado y se puede copiar un resumen de texto plano para el tutor. También se
 puede generar y descargar una presentación PDF visual en el dispositivo, sin

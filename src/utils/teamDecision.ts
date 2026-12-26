@@ -154,7 +154,7 @@ export function calculateDecisionRanking(
           return;
         }
         const score = ballots[memberId]?.[idea.id];
-        if (!score) {
+        if (!score || score.interes < 1 || score.confianza < 1) {
           allPreferencesAvailable = false;
           return;
         }

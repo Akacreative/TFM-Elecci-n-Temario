@@ -280,11 +280,11 @@ function decodePersonalScores(
       !isRecord(rawScore) ||
       typeof rawScore.interes !== 'number' ||
       !Number.isInteger(rawScore.interes) ||
-      rawScore.interes < 1 ||
+      rawScore.interes < 0 ||
       rawScore.interes > 5 ||
       typeof rawScore.confianza !== 'number' ||
       !Number.isInteger(rawScore.confianza) ||
-      rawScore.confianza < 1 ||
+      rawScore.confianza < 0 ||
       rawScore.confianza > 5
     ) {
       throw new Error('Firestore contiene una puntuación personal no válida.');
@@ -696,10 +696,10 @@ export async function saveMemberDecision(
       ([ideaId, score]) =>
         !ideaIds.includes(ideaId) ||
         !Number.isInteger(score.interes) ||
-        score.interes < 1 ||
+        score.interes < 0 ||
         score.interes > 5 ||
         !Number.isInteger(score.confianza) ||
-        score.confianza < 1 ||
+        score.confianza < 0 ||
         score.confianza > 5
     )
   ) {
