@@ -1494,6 +1494,7 @@ export function TeamDecisionFlow({
         ideas={showSelectedFavorites ? selectedIdeas : ideas}
         initialIdeaId={ideaExplorerIdeaId}
         onClose={closeIdeaExplorer}
+        onAskAI={(ideaId) => onOpenChat(ideaId)}
       />
     </div>
   );

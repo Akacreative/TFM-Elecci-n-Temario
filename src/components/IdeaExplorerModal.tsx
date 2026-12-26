@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, MessageSquareText, X } from 'lucide-react';
 import type { IdeaItem } from '../types';
 import { getIdeaExample } from '../data/ideaExamples';
 import { getIdeaFamily, getIdeaPitch } from '../data/objectiveEvidence';
@@ -10,6 +10,7 @@ interface IdeaExplorerModalProps {
   ideas: IdeaItem[];
   initialIdeaId?: string | null;
   onClose: () => void;
+  onAskAI: (ideaId: string) => void;
 }
 
 export function IdeaExplorerModal({
@@ -17,6 +18,7 @@ export function IdeaExplorerModal({
   ideas,
   initialIdeaId,
   onClose,
+  onAskAI,
 }: IdeaExplorerModalProps) {
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -92,6 +94,18 @@ export function IdeaExplorerModal({
               El ejemplo explica cómo se podría estudiar la idea; no anticipa resultados ni sustituye la comprobación de acceso y calidad de los datos.
             </p>
           </article>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onAskAI(idea.id);
+            }}
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#7C1D30]/30 bg-white px-4 text-sm font-semibold text-[#7C1D30] hover:bg-[#FAF2F4]"
+          >
+            <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+            Preguntar a la IA sobre esta idea
+          </button>
 
           <div className="mt-5 grid grid-cols-6 gap-1.5 sm:grid-cols-9">
             {ideas.map((entry, index) => (
