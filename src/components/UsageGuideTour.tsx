@@ -32,8 +32,8 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Tu turno: votación en dos fases',
     description:
-      'Primero marca exactamente 3 favoritas y, si hace falta, un veto con motivo. Después puntúa Interés y Confianza del 1 al 5 en las propuestas que pasen el corte.',
-    note: 'Las puntuaciones individuales permanecen ocultas hasta que confirmen las tres personas.',
+      'Antes de votar puedes recorrer las propuestas con ejemplos. Después, cada persona elige 3, 4 o 5 favoritas y, si hace falta, un veto con motivo; luego puntúa Interés y Confianza del 1 al 5.',
+    note: 'Cada persona elige su propia cantidad. Las puntuaciones permanecen ocultas hasta que confirmen los tres.',
     Icon: CheckSquare,
   },
   {

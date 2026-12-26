@@ -41,9 +41,10 @@ de cuenta de servicio ni credenciales privadas en el frontend.
 
 ## Uso de la app
 
-La decisión se realiza en dos fases: cada persona marca exactamente tres
+La decisión se realiza en dos fases: cada persona elige entre tres y cinco
 favoritas y puede añadir un veto con motivo; después puntúa Interés y Confianza
-para cada propuesta del corte. Las propuestas fuera de ronda permanecen en el
+para cada propuesta del corte. El recorrido interactivo explica cada propuesta
+con un ejemplo práctico. Las propuestas fuera de ronda permanecen en el
 catálogo y se pueden rescatar. Al confirmar los tres miembros, se muestra el
 resultado y se puede copiar un resumen de texto plano para el tutor. También se
 puede generar y descargar una presentación PDF visual en el dispositivo, sin
@@ -51,4 +52,7 @@ correo ni permisos de Google. Después de las tres confirmaciones aparece el
 dashboard con los votos individuales; desde ahí se puede descargar una tabla
 CSV compatible con Excel y pedir a la IA una recomendación basada en las
 puntuaciones del equipo. La exportación personal también genera una tabla CSV
-con una fila por propuesta, no un archivo JSON.
+con una fila por propuesta, no un archivo JSON. Para que cada miembro pueda
+elegir 4 o 5 favoritas, publica antes la versión actualizada de
+[`../firestore.rules`](../firestore.rules) en **Firestore → Rules**; mientras
+no se publique, la selección de 3 sigue siendo compatible.

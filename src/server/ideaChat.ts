@@ -294,7 +294,7 @@ function decodeTeamDecision(value: unknown): TeamRecommendationContext | null {
       typeof finalScore !== 'number' || !Number.isFinite(finalScore) ||
       finalScore < 0 || finalScore > 100 ||
       typeof favoriteCount !== 'number' || !Number.isInteger(favoriteCount) ||
-      favoriteCount < 0 || favoriteCount > 3
+      favoriteCount < 0 || favoriteCount > 15
     ) {
       return [];
     }

@@ -32,7 +32,7 @@ export function ReferenceGuide() {
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">2.</span>{' '}
-            En <span className="font-semibold text-slate-950">Tu turno</span>, elegid exactamente 3 favoritas y, si hace falta, un veto con motivo; después puntuad Interés y Confianza del 1 al 5.
+            En <span className="font-semibold text-slate-950">Tu turno</span>, cada persona elige 3, 4 o 5 favoritas, puede abrir el recorrido interactivo con ejemplos y añadir un veto con motivo; después puntúa Interés y Confianza del 1 al 5.
           </li>
           <li>
             <span className="font-mono font-semibold text-[#7C1D30] tabular-nums">3.</span>{' '}

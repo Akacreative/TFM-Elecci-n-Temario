@@ -8,6 +8,7 @@ export type CriterionKey =
   | 'tiempo';
 
 export type DecisionScoreKey = 'interes' | 'confianza';
+export type FavoriteLimit = 3 | 4 | 5;
 
 export interface ObjectiveEvidence {
   datos: number;
@@ -22,6 +23,7 @@ export interface ObjectiveEvidence {
 export interface MemberDecision {
   started: boolean;
   favorites: string[];
+  favoriteLimit: FavoriteLimit;
   vetoes: Record<string, string>;
   scores: Record<string, { interes: number; confianza: number }>;
   phaseOneConfirmed: boolean;

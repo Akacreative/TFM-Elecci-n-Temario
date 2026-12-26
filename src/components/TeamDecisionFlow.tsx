@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
 import { TEAM_PROFILES } from '../data/initialData';
 import { getIdeaFamily, getIdeaPitch, getObjectiveScore } from '../data/objectiveEvidence';
 import type {
   DecisionProgress,
+  FavoriteLimit,
   IdeaItem,
   MemberDecision,
   MemberId,
@@ -19,6 +20,7 @@ import {
 } from '../utils/teamDecision';
 import { RiskIndicator } from './RiskIndicator';
 import { TeamVoteDashboard } from './TeamVoteDashboard';
+import { IdeaExplorerModal } from './IdeaExplorerModal';
 
 interface TeamDecisionFlowProps {
   ideas: IdeaItem[];
@@ -222,13 +224,16 @@ export function TeamDecisionFlow({
 }: TeamDecisionFlowProps) {
   const [activeIdeaIndex, setActiveIdeaIndex] = useState(0);
   const [search, setSearch] = useState('');
+  const [isIdeaExplorerOpen, setIsIdeaExplorerOpen] = useState(false);
+  const [ideaExplorerIdeaId, setIdeaExplorerIdeaId] = useState<string | null>(null);
+  const [hasSkippedIdeaExplorer, setHasSkippedIdeaExplorer] = useState(false);
   const allPhaseOneConfirmed = MEMBER_ORDER.every(
     (memberId) => progress[memberId].phaseOneConfirmed
   );
   const allConfirmed = MEMBER_ORDER.every((memberId) => progress[memberId].confirmed);
   const activePhase = allConfirmed ? 2 : allPhaseOneConfirmed ? 1 : 0;
   const phases = [
-    { label: 'Favoritas', time: '≈2 min' },
+    { label: 'Favoritas', time: '≈2 min + guía opcional' },
     { label: 'Puntuar', time: '≈3 min' },
     { label: 'Resultado', time: 'Resumen' },
   ];
@@ -289,6 +294,25 @@ export function TeamDecisionFlow({
     idea.code.includes(query) ||
     idea.sector.toLocaleLowerCase('es').includes(query)
   );
+  useEffect(() => {
+    if (
+      activePhase === 0 &&
+      !ownDecision.started &&
+      !hasSkippedIdeaExplorer &&
+      ideas.length > 0
+    ) {
+      setIdeaExplorerIdeaId(null);
+      setIsIdeaExplorerOpen(true);
+    }
+  }, [activePhase, hasSkippedIdeaExplorer, ideas.length, ownDecision.started]);
+  const openIdeaExplorer = (ideaId: string | null = null) => {
+    setIdeaExplorerIdeaId(ideaId);
+    setIsIdeaExplorerOpen(true);
+  };
+  const closeIdeaExplorer = () => {
+    setIsIdeaExplorerOpen(false);
+    setHasSkippedIdeaExplorer(true);
+  };
   const updateDecision = (patch: Partial<MemberDecision>) => {
     onUpdateDecision({
       ...ownDecision,
@@ -299,7 +323,7 @@ export function TeamDecisionFlow({
   const toggleFavorite = (ideaId: string) => {
     if (ownDecision.phaseOneConfirmed) return;
     const active = ownDecision.favorites.includes(ideaId);
-    if (!active && ownDecision.favorites.length >= 3) return;
+    if (!active && ownDecision.favorites.length >= ownDecision.favoriteLimit) return;
     updateDecision({
       favorites: active
         ? ownDecision.favorites.filter((id) => id !== ideaId)
@@ -361,13 +385,23 @@ export function TeamDecisionFlow({
               {allConfirmed
                 ? 'Los votos ya están revelados porque las tres personas confirmaron.'
                 : !ownDecision.phaseOneConfirmed
-                  ? 'Elige 3 favoritas en privado. Nadie verá tus elecciones antes de cerrar esta fase.'
+                  ? `Elige ${ownDecision.favoriteLimit} favoritas en privado. Nadie verá tus elecciones antes de cerrar esta fase.`
                   : !allPhaseOneConfirmed
                     ? 'Tu selección está guardada. Las demás personas aún están eligiendo; sus votos siguen ocultos.'
                     : 'Puntúa cada propuesta del corte. Tus notas se mantienen privadas hasta que confirmen los tres.'}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openIdeaExplorer()}
+              aria-label="Explorar y entender las ideas del catálogo"
+              title="Explorar las ideas con ejemplos"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 sm:px-3"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Explorar ideas</span>
+            </button>
             <button
               type="button"
               onClick={() => onOpenChat(null)}
@@ -497,9 +531,11 @@ export function TeamDecisionFlow({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Fase 1 · Favoritas · ≈2 min</p>
-              <h2 className="mt-1 font-display text-xl font-bold text-slate-950">Elige exactamente 3</h2>
+              <h2 className="mt-1 font-display text-xl font-bold text-slate-950">
+                Elige {ownDecision.favoriteLimit} ideas favoritas
+              </h2>
               <p className="mt-1 text-sm text-slate-600">
-                {ownDecision.favorites.length}/3 seleccionadas. Opcional: un veto con motivo.
+                {ownDecision.favorites.length}/{ownDecision.favoriteLimit} seleccionadas. Opcional: un veto con motivo.
               </p>
             </div>
             <input
@@ -510,6 +546,52 @@ export function TeamDecisionFlow({
               className="min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base sm:max-w-xs sm:text-sm"
             />
           </div>
+
+          <section className="flex flex-col gap-3 rounded-2xl border border-violet-200 bg-violet-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-violet-950">¿Quieres entender las propuestas antes de elegir?</p>
+              <p className="mt-1 text-xs leading-5 text-violet-900">
+                Recorre las ideas una a una con explicación, datos y un ejemplo práctico.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openIdeaExplorer()}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-violet-300 bg-white px-3 text-xs font-bold text-violet-900 hover:bg-violet-100"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              Abrir recorrido
+            </button>
+          </section>
+
+          <fieldset
+            disabled={ownDecision.phaseOneConfirmed}
+            className="rounded-2xl border border-slate-200 bg-white p-4 disabled:opacity-70"
+          >
+            <legend className="px-1 text-sm font-semibold text-slate-900">¿Cuántas favoritas quieres elegir?</legend>
+            <div role="radiogroup" aria-label="Cantidad de ideas favoritas" className="mt-2 grid grid-cols-3 gap-2">
+              {([3, 4, 5] as const).map((limit: FavoriteLimit) => (
+                <button
+                  key={limit}
+                  type="button"
+                  role="radio"
+                  aria-checked={ownDecision.favoriteLimit === limit}
+                  disabled={limit < ownDecision.favorites.length}
+                  onClick={() => updateDecision({ favoriteLimit: limit })}
+                  className={`min-h-11 rounded-xl border text-sm font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
+                    ownDecision.favoriteLimit === limit
+                      ? 'border-[#7C1D30] bg-[#FAF2F4] text-[#7C1D30]'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {limit} ideas
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-5 text-slate-500">
+              Cada persona elige su propio número. Para bajar el límite, quita primero las favoritas que sobren.
+            </p>
+          </fieldset>
 
           {ownDecision.phaseOneConfirmed && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -544,7 +626,7 @@ export function TeamDecisionFlow({
                     </div>
                     <button
                       type="button"
-                      disabled={ownDecision.phaseOneConfirmed || (!isFavorite && ownDecision.favorites.length >= 3) || hasVeto}
+                      disabled={ownDecision.phaseOneConfirmed || (!isFavorite && ownDecision.favorites.length >= ownDecision.favoriteLimit) || hasVeto}
                       aria-pressed={isFavorite}
                       aria-label={isFavorite ? `Quitar ${idea.title} de favoritas` : `Marcar ${idea.title} favorita`}
                       onClick={() => toggleFavorite(idea.id)}
@@ -555,6 +637,13 @@ export function TeamDecisionFlow({
                   </div>
                   <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">{getIdeaPitch(idea)}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openIdeaExplorer(idea.id)}
+                      className="min-h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Ver explicación y ejemplo
+                    </button>
                     <button
                       type="button"
                       disabled={ownDecision.phaseOneConfirmed || (!hasVeto && Object.keys(ownDecision.vetoes).length > 0)}
@@ -599,13 +688,15 @@ export function TeamDecisionFlow({
               type="button"
               disabled={
                 ownDecision.phaseOneConfirmed ||
-                ownDecision.favorites.length !== 3 ||
+                ownDecision.favorites.length !== ownDecision.favoriteLimit ||
                 Object.values(ownDecision.vetoes).some((reason) => !reason.trim())
               }
               onClick={() => updateDecision({ phaseOneConfirmed: true, confirmed: false })}
               className="min-h-12 w-full rounded-xl bg-[#7C1D30] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {ownDecision.phaseOneConfirmed ? 'Favoritas confirmadas' : 'Confirmar mis 3 favoritas'}
+              {ownDecision.phaseOneConfirmed
+                ? 'Favoritas confirmadas'
+                : `Confirmar mis ${ownDecision.favoriteLimit} favoritas`}
             </button>
           </div>
         </section>
@@ -688,6 +779,13 @@ export function TeamDecisionFlow({
                                 </p>
                                 <h3 className="mt-2 font-display text-xl font-bold leading-tight text-slate-950 sm:text-2xl">{idea.title}</h3>
                                 <p className="mt-2 text-sm leading-6 text-slate-600">{getIdeaPitch(idea)}</p>
+                                <button
+                                  type="button"
+                                  onClick={() => openIdeaExplorer(idea.id)}
+                                  className="mt-2 min-h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Ver explicación y ejemplo
+                                </button>
                                 {family === 'Olist' && (
                                   <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
                                     Aviso de incompatibilidad: #01, #02 y #09 comparten datos Olist; solo una puede ser el tema principal.
@@ -797,6 +895,13 @@ export function TeamDecisionFlow({
                           <p className="text-xs text-slate-500">#{idea.code} · {getIdeaFamily(idea)}</p>
                           <p className="text-sm font-medium text-slate-900">{idea.title}</p>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => openIdeaExplorer(idea.id)}
+                          className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700"
+                        >
+                          Ver ejemplo
+                        </button>
                         {vetoedIds.has(idea.id) ? (
                           <span className="text-xs font-semibold text-rose-800">Vetada · solo quien vetó puede retirarlo</span>
                         ) : rescuedIdeas[idea.id] ? (
@@ -913,6 +1018,12 @@ export function TeamDecisionFlow({
           </div>
         </>
       )}
+      <IdeaExplorerModal
+        isOpen={isIdeaExplorerOpen}
+        ideas={ideas}
+        initialIdeaId={ideaExplorerIdeaId}
+        onClose={closeIdeaExplorer}
+      />
     </div>
   );
 }

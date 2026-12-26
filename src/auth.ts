@@ -31,6 +31,7 @@ import type {
   IdeaItem,
   DecisionProgress,
   MemberDecision,
+  FavoriteLimit,
   MemberId,
   MemberPreselection,
   MemberVote,
@@ -64,6 +65,7 @@ export function createEmptyMemberDecision(): MemberDecision {
   return {
     started: false,
     favorites: [],
+    favoriteLimit: 3,
     vetoes: {},
     scores: {},
     phaseOneConfirmed: false,
@@ -188,6 +190,10 @@ function isMemberId(value: unknown): value is MemberId {
   return typeof value === 'string' && MEMBER_IDS.some((memberId) => memberId === value);
 }
 
+function isFavoriteLimit(value: unknown): value is FavoriteLimit {
+  return value === 3 || value === 4 || value === 5;
+}
+
 function decodeDecisionProgress(memberId: MemberId, value: unknown): DecisionProgress {
   if (!isRecord(value) || value.memberId !== memberId) {
     throw new Error('Firestore contiene el estado de votación con formato no válido.');
@@ -209,6 +215,7 @@ function decodeDecisionProgress(memberId: MemberId, value: unknown): DecisionPro
 
 function decodeFavoriteBallot(value: unknown): {
   favorites: string[];
+  favoriteLimit: FavoriteLimit;
   vetoes: Record<string, string>;
   phaseOneConfirmed: boolean;
 } {
@@ -216,9 +223,11 @@ function decodeFavoriteBallot(value: unknown): {
     throw new Error('Firestore contiene favoritas con formato no válido.');
   }
   const favorites = value.favorites;
+  const favoriteLimit = value.favoriteLimit === undefined ? 3 : value.favoriteLimit;
   const vetoes: Record<string, string> = {};
   if (
-    favorites.length > 3 ||
+    !isFavoriteLimit(favoriteLimit) ||
+    favorites.length > favoriteLimit ||
     favorites.some((ideaId) => typeof ideaId !== 'string' || !ideaId) ||
     new Set(favorites).size !== favorites.length
   ) {
@@ -230,10 +239,19 @@ function decodeFavoriteBallot(value: unknown): {
     }
     vetoes[ideaId] = reason;
   }
-  if (Object.keys(vetoes).length > 1 || typeof value.phaseOneConfirmed !== 'boolean') {
+  if (
+    Object.keys(vetoes).length > 1 ||
+    typeof value.phaseOneConfirmed !== 'boolean' ||
+    (value.phaseOneConfirmed && favorites.length !== favoriteLimit)
+  ) {
     throw new Error('Firestore contiene una votación de fase 1 no válida.');
   }
-  return { favorites, vetoes, phaseOneConfirmed: value.phaseOneConfirmed };
+  return {
+    favorites,
+    favoriteLimit,
+    vetoes,
+    phaseOneConfirmed: value.phaseOneConfirmed,
+  };
 }
 
 function decodePersonalScores(
@@ -629,8 +647,9 @@ export async function saveMemberDecision(
   ideaIds: string[]
 ): Promise<void> {
   if (
-    decision.favorites.length > 3 ||
-    (decision.phaseOneConfirmed && decision.favorites.length !== 3) ||
+    !isFavoriteLimit(decision.favoriteLimit) ||
+    decision.favorites.length > decision.favoriteLimit ||
+    (decision.phaseOneConfirmed && decision.favorites.length !== decision.favoriteLimit) ||
     new Set(decision.favorites).size !== decision.favorites.length ||
     decision.favorites.some((ideaId) => !ideaIds.includes(ideaId)) ||
     Object.keys(decision.vetoes).length > 1 ||
@@ -657,6 +676,7 @@ export async function saveMemberDecision(
   batch.set(doc(db, 'teamFavorites', memberId), {
     memberId,
     favorites: decision.favorites,
+    ...(decision.favoriteLimit === 3 ? {} : { favoriteLimit: decision.favoriteLimit }),
     vetoes: decision.vetoes,
     phaseOneConfirmed: decision.phaseOneConfirmed,
     updatedAt: Timestamp.now(),

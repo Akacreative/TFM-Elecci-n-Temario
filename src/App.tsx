@@ -422,9 +422,11 @@ export default function App() {
         .catch((error: unknown) => {
           if (active) {
             setDecisionLoadError(
-              error instanceof Error
-                ? `No se guardó tu votación: ${error.message}`
-                : 'No se pudo guardar tu votación.'
+              isPermissionDenied(error) && ownDecision.favoriteLimit > 3
+                ? 'Para guardar 4 o 5 favoritas, el administrador debe publicar las reglas nuevas de Firestore incluidas en firestore.rules.'
+                : error instanceof Error
+                  ? `No se guardó tu votación: ${error.message}`
+                  : 'No se pudo guardar tu votación.'
             );
           }
         });
