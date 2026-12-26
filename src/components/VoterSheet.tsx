@@ -124,8 +124,8 @@ export function VoterSheet({
   return (
     <div className="space-y-6">
       {/* Header & authenticated member */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:pb-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="space-y-4">
+        <div className="page-hero flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-semibold tracking-wider text-[#7C1D30] uppercase">
               Votación individual · De 1 (muy bajo) a 5 (muy alto)
@@ -141,7 +141,7 @@ export function VoterSheet({
         </div>
 
         {/* Active member profile strip */}
-        <div className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="surface-panel flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-semibold text-slate-950">{profile.shortLabel}</span>
@@ -318,7 +318,7 @@ export function VoterSheet({
             return (
               <article
                 key={idea.id}
-                className={`rounded-lg border bg-white p-4 transition-colors sm:p-5 ${
+                className={`rounded-2xl border bg-white p-4 shadow-sm transition-colors sm:p-5 ${
                   hasVeto
                     ? 'border-rose-300'
                     : commentMissing

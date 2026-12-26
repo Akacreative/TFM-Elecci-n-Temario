@@ -115,7 +115,7 @@ export function PreselectionSheet({
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <section className="page-hero flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wider text-[#7C1D30] uppercase">
             Paso previo a la votación · Compartido en tiempo real
@@ -132,7 +132,7 @@ export function PreselectionSheet({
         <button
           type="button"
           onClick={() => onOpenChat(null)}
-          className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white hover:bg-[#5F1423]"
+          className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7C1D30] to-[#5F1423] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-110"
         >
           <MessageSquareText className="h-4 w-4" aria-hidden="true" />
           Chat general de ideas
@@ -146,7 +146,7 @@ export function PreselectionSheet({
           { label: 'Favoritas', value: `${stats.favorites} · hasta 2` },
           { label: 'En shortlist del equipo', value: `${stats.selectedByGroup} / ${ideas.length}` },
         ].map(({ label, value }) => (
-          <article key={label} className="rounded-lg border border-slate-200 bg-white p-4">
+          <article key={label} className="surface-panel rounded-lg border border-slate-200 bg-white p-4">
             <p className="text-xs text-slate-500">{label}</p>
             <p className="mt-1 font-mono text-lg font-semibold text-slate-950 tabular-nums">
               {value}
@@ -209,7 +209,7 @@ export function PreselectionSheet({
             return (
               <article
                 key={idea.id}
-                className={`rounded-lg border bg-white p-4 shadow-sm ${
+                className={`rounded-2xl border bg-white p-4 shadow-sm ${
                   selection.favorita
                     ? 'border-[#7C1D30]/50'
                     : 'border-slate-200'

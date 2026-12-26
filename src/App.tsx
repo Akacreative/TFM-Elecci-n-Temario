@@ -1347,7 +1347,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900">
+    <div className="app-canvas min-h-screen text-slate-900">
       <TopBar
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -1392,7 +1392,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto max-w-[1440px] px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8">
+      <main className="relative z-10 mx-auto max-w-[1600px] px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8">
         {activeTab === 'preseleccion' && (
           preselectionError ? (
             <section className="mx-auto max-w-2xl rounded-xl border border-amber-300 bg-white p-6 shadow-sm">
@@ -1478,8 +1478,8 @@ export default function App() {
         {activeTab === 'guia' && <ReferenceGuide />}
       </main>
 
-      <footer className="mt-8 border-t border-slate-200 bg-white pb-20 md:mt-12 md:pb-0">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-1 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+      <footer className="mt-8 border-t border-slate-200/80 bg-white/75 pb-24 backdrop-blur md:mt-12 xl:pb-0">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-1 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <span>
             Máster Universitario en Analítica de Negocio · UNIE Universidad
           </span>

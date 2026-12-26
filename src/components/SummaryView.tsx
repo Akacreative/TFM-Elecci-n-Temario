@@ -331,7 +331,7 @@ export function SummaryView({
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Page header & collaboration toolbar */}
-      <section className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:gap-5 sm:pb-6 lg:flex-row lg:items-end lg:justify-between">
+      <section className="page-hero flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wider text-[#7C1D30] uppercase">
             Máster Analítica de Negocio · UNIE Universidad
@@ -443,7 +443,7 @@ export function SummaryView({
           ].map(({ label, value, detail, Icon, accent }) => (
             <article
               key={label}
-              className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+              className="surface-panel rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -465,7 +465,7 @@ export function SummaryView({
           {memberProgress.map(({ profile, completeVotes, percentage }) => (
             <article
               key={profile.id}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-3"
+              className="surface-panel rounded-lg border border-slate-200 bg-white px-4 py-3"
             >
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs font-semibold text-slate-800">{profile.shortLabel}</p>
@@ -492,7 +492,7 @@ export function SummaryView({
       </section>
 
       {/* Compact 3-step onboarding strip */}
-      <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="surface-panel flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <span className="shrink-0 font-semibold text-slate-950">Cómo usar esto en 3 pasos:</span>
         <ol className="flex flex-wrap items-center gap-x-5 gap-y-1 text-slate-600">
           <li>
@@ -556,7 +556,7 @@ export function SummaryView({
             key={item.idea.id}
             type="button"
             onClick={() => onSelectIdea(item.idea.id)}
-            className={`group flex flex-col justify-between rounded-lg border bg-white p-4 text-left transition-colors sm:p-5 ${
+            className={`group flex flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${
               idx === 0
                 ? 'border-[#7C1D30]/40 hover:border-[#7C1D30]'
                 : 'border-slate-200 hover:border-slate-400'
@@ -611,7 +611,7 @@ export function SummaryView({
 
       <section
         aria-label="Recomendaciones individuales y de consenso"
-        className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6"
+        className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6"
       >
         <div className="mb-4">
           <h2 className="font-display text-lg font-semibold text-slate-950 sm:text-xl">
@@ -857,7 +857,7 @@ export function SummaryView({
 
       <section
         aria-label="Comparación de preferencias individuales"
-        className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+        className="surface-panel rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
       >
         <div className="mb-3">
           <h2 className="font-display text-lg font-semibold text-slate-950 sm:text-xl">
@@ -903,7 +903,7 @@ export function SummaryView({
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Bar dataKey="A" name="Aimane" fill="#7C1D30" radius={[0, 3, 3, 0]} barSize={9} />
-                <Bar dataKey="B" name="Stalin" fill="#1E293B" radius={[0, 3, 3, 0]} barSize={9} />
+                <Bar dataKey="B" name="Stalin" fill="#0F766E" radius={[0, 3, 3, 0]} barSize={9} />
                 <Bar dataKey="C" name="José Antonio" fill="#64748B" radius={[0, 3, 3, 0]} barSize={9} />
               </BarChart>
             </ResponsiveContainer>
@@ -919,7 +919,7 @@ export function SummaryView({
       </section>
 
       {/* Weights & presets panel */}
-      <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+      <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-slate-950 sm:text-xl">
@@ -1003,7 +1003,7 @@ export function SummaryView({
 
       {/* Charts grid */}
       <section className="grid gap-5 sm:gap-6 lg:grid-cols-12">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
+        <div className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-slate-950">
@@ -1090,7 +1090,7 @@ export function SummaryView({
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-5">
+        <div className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-5">
           <div className="mb-3">
             <h2 className="font-display text-lg font-semibold text-slate-950">
               Comparativa del Top 3 (de 1 a 5)
@@ -1171,7 +1171,7 @@ export function SummaryView({
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="surface-panel overflow-hidden rounded-lg border border-slate-200 bg-white">
           <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] text-slate-600">
             <span className="font-semibold text-slate-800">Leyenda:</span> A = Ing. Industrial · B = Banca / Cafetería · C = E-commerce / Amazon · Pulsa una idea para ver el porqué de su nota.
           </div>
@@ -1331,7 +1331,7 @@ export function SummaryView({
       </section>
 
       {/* Gemini Disagreement & Scope Adaptation layer */}
-      <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+      <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold tracking-wider text-[#7C1D30] uppercase">

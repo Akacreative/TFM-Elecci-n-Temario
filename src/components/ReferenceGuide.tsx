@@ -5,7 +5,7 @@ export function ReferenceGuide() {
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Intro heading */}
-      <section className="border-b border-slate-200 pb-5 sm:pb-6">
+      <section className="page-hero">
         <p className="text-xs font-semibold tracking-wider text-[#7C1D30] uppercase">
           Plenaria 0 · Normativa y Referencias
         </p>
@@ -20,7 +20,7 @@ export function ReferenceGuide() {
       </section>
 
       {/* 5-line guide for teammates */}
-      <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+      <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-slate-950">
           <CheckSquare className="h-5 w-5 text-[#7C1D30]" aria-hidden="true" />
           <span>Guía en 5 líneas para probarlo con tus compañeros</span>
@@ -51,7 +51,7 @@ export function ReferenceGuide() {
 
       {/* Normative grid + milestones */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6 lg:col-span-7">
+        <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6 lg:col-span-7">
           <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-slate-950">
             <Calendar className="h-5 w-5 text-[#7C1D30]" aria-hidden="true" />
             <span>Cronograma obligatorio (2026–2027)</span>
@@ -88,7 +88,7 @@ export function ReferenceGuide() {
         </section>
 
         <div className="space-y-6 lg:col-span-5">
-          <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+          <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
             <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-slate-950">
               <Scale className="h-5 w-5 text-[#7C1D30]" aria-hidden="true" />
               <span>Reglas clave de evaluación</span>
@@ -112,7 +112,7 @@ export function ReferenceGuide() {
             </ul>
           </section>
 
-          <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+          <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
             <h2 className="font-display text-xl font-semibold text-slate-950">
               Perfiles del equipo
             </h2>
@@ -136,7 +136,7 @@ export function ReferenceGuide() {
       </div>
 
       {/* Benchmark TFMs 2025 */}
-      <section className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+      <section className="surface-panel rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-slate-950">
           <BookOpen className="h-5 w-5 text-[#7C1D30]" aria-hidden="true" />
           <span>Benchmark: 3 TFM reales de UNIE (2025)</span>

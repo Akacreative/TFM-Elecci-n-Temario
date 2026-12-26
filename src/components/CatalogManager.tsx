@@ -212,7 +212,7 @@ export function CatalogManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between sm:pb-6">
+      <div className="page-hero flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wider text-[#7C1D30] uppercase">
             Base de propuestas · {ideas.length} ideas
@@ -236,7 +236,7 @@ export function CatalogManager({
           <button
             type="button"
             onClick={openNew}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5F1423] sm:min-h-0"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7C1D30] to-[#5F1423] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 sm:min-h-0"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Añadir propuesta</span>
@@ -288,7 +288,7 @@ export function CatalogManager({
       </div>
 
       {/* Table / Mobile Cards */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="surface-panel overflow-hidden rounded-lg border border-slate-200 bg-white">
         {/* Mobile catalog cards */}
         <div className="divide-y divide-slate-100 md:hidden">
           {filtered.length === 0 ? (
