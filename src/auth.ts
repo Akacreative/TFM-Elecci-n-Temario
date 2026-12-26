@@ -491,9 +491,24 @@ export async function signOutMember(): Promise<void> {
 export async function loadOwnTeamDecision(memberId: MemberId): Promise<MemberDecision> {
   const db = getFirebaseFirestore();
   const [favoritesSnapshot, scoresSnapshot, progressSnapshot] = await Promise.all([
-    getDoc(doc(db, 'teamFavorites', memberId)),
-    getDoc(doc(db, 'teamScores', memberId)),
-    getDoc(doc(db, 'decisionProgress', memberId)),
+    getDoc(doc(db, 'teamFavorites', memberId)).catch((error: unknown) => {
+      if (isPermissionDenied(error)) {
+        throw new Error(`Firestore denegó la lectura de teamFavorites/${memberId}. Comprueba que publicaste las reglas nuevas en el proyecto Firebase usado por Vercel.`);
+      }
+      throw error;
+    }),
+    getDoc(doc(db, 'teamScores', memberId)).catch((error: unknown) => {
+      if (isPermissionDenied(error)) {
+        throw new Error(`Firestore denegó la lectura de teamScores/${memberId}. Comprueba que publicaste las reglas nuevas en el proyecto Firebase usado por Vercel.`);
+      }
+      throw error;
+    }),
+    getDoc(doc(db, 'decisionProgress', memberId)).catch((error: unknown) => {
+      if (isPermissionDenied(error)) {
+        throw new Error(`Firestore denegó la lectura de decisionProgress/${memberId}. Comprueba que publicaste las reglas nuevas en el proyecto Firebase usado por Vercel.`);
+      }
+      throw error;
+    }),
   ]);
   const decision = createEmptyMemberDecision();
   if (favoritesSnapshot.exists()) {
@@ -581,7 +596,12 @@ export async function loadDecisionProgress(): Promise<
 > {
   const snapshot = await getDocs(
     collection(getFirebaseFirestore(), 'decisionProgress')
-  );
+  ).catch((error: unknown) => {
+    if (isPermissionDenied(error)) {
+      throw new Error('Firestore denegó la consulta de la colección decisionProgress. Comprueba que las reglas permiten que un miembro autorizado lea el estado del equipo.');
+    }
+    throw error;
+  });
   const progress = {} as Record<MemberId, DecisionProgress>;
   for (const memberId of MEMBER_IDS) {
     progress[memberId] = {
