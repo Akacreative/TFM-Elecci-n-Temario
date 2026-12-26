@@ -23,6 +23,7 @@ import {
   connectGoogleWorkspace,
   createEmptyPreselections,
   getMemberIdToken,
+  isPermissionDenied,
   loadSharedWorkspace,
   loadSharedPreselections,
   loadSharedVotes,
@@ -265,6 +266,7 @@ export default function App() {
   const [isFirebaseAuthLoading, setIsFirebaseAuthLoading] = useState(true);
   const [remoteReady, setRemoteReady] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [preselectionError, setPreselectionError] = useState<string | null>(null);
   const [remoteRetry, setRemoteRetry] = useState(0);
 
   const [isDiagnosing, setIsDiagnosing] = useState(false);
@@ -341,6 +343,7 @@ export default function App() {
       setIsRemoteLoading(false);
       setRemoteReady(false);
       setRemoteError(null);
+      setPreselectionError(null);
       lastSavedMemberVotes.current = null;
       lastSavedPreselections.current = null;
       lastSavedWorkspace.current = null;
@@ -351,6 +354,7 @@ export default function App() {
     setIsRemoteLoading(true);
     setRemoteReady(false);
     setRemoteError(null);
+    setPreselectionError(null);
     void (async () => {
       try {
         const workspace = await loadSharedWorkspace({
@@ -369,11 +373,18 @@ export default function App() {
         setWeights(workspace.weights);
         setUseZScore(workspace.useZScore);
 
-        const [remoteVotes, remotePreselections] = await Promise.all([
-          loadSharedVotes(),
-          loadSharedPreselections(),
-        ]);
+        const remoteVotes = await loadSharedVotes();
+        let remotePreselections = createEmptyPreselections();
+        let selectionError: string | null = null;
+        try {
+          remotePreselections = await loadSharedPreselections();
+        } catch (error: unknown) {
+          if (!isPermissionDenied(error)) throw error;
+          selectionError =
+            'Firestore está rechazando la lectura de memberPreselections. Publica las reglas actualizadas de firestore.rules y pulsa Reintentar para habilitar la preselección.';
+        }
         if (!active) return;
+        setPreselectionError(selectionError);
         const merged = mergeRemoteVotes(sharedIdeas, remoteVotes);
         const memberId = authenticatedUser.memberId;
         lastSavedMemberVotes.current = JSON.stringify(
@@ -467,6 +478,7 @@ export default function App() {
     if (
       !authenticatedUser ||
       !remoteReady ||
+      Boolean(preselectionError) ||
       memberPreselectionSignature === lastSavedPreselections.current
     ) {
       return;
@@ -497,6 +509,7 @@ export default function App() {
     ideas,
     preselections,
     remoteReady,
+    preselectionError,
     memberPreselectionSignature,
   ]);
 
@@ -544,7 +557,7 @@ export default function App() {
   }, [authenticatedUser, ideas, weights, useZScore, remoteReady, sharedWorkspaceSignature]);
 
   useEffect(() => {
-    if (!authenticatedUser || !remoteReady) return;
+    if (!authenticatedUser || !remoteReady || preselectionError) return;
     let active = true;
 
     const unsubscribe = subscribeToSharedWorkspace(
@@ -630,10 +643,16 @@ export default function App() {
       },
       (error) => {
         if (active) {
-          showToast(
-            'error',
-            `No se pudieron actualizar las preselecciones: ${error.message}`
-          );
+          if (isPermissionDenied(error)) {
+            setPreselectionError(
+              'Firestore está rechazando la lectura de memberPreselections. Publica las reglas actualizadas de firestore.rules y pulsa Reintentar para habilitar la preselección.'
+            );
+          } else {
+            showToast(
+              'error',
+              `No se pudieron actualizar las preselecciones: ${error.message}`
+            );
+          }
         }
       }
     );
@@ -641,7 +660,7 @@ export default function App() {
       active = false;
       unsubscribe();
     };
-  }, [authenticatedUser, remoteReady]);
+  }, [authenticatedUser, preselectionError, remoteReady]);
 
   useEffect(() => {
     if (!authenticatedUser || !remoteReady) return;
@@ -1370,17 +1389,39 @@ export default function App() {
 
       <main className="mx-auto max-w-[1440px] px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8">
         {activeTab === 'preseleccion' && (
-          <PreselectionSheet
-            ideas={ideas}
-            preselections={preselections}
-            activeVoter={authenticatedUser.memberId}
-            onUpdate={handleUpdatePreselection}
-            onOpenDetail={(id) => setSelectedIdeaId(id)}
-            onOpenChat={(ideaId) => {
-              setChatIdeaId(ideaId);
-              setIsChatOpen(true);
-            }}
-          />
+          preselectionError ? (
+            <section className="mx-auto max-w-2xl rounded-xl border border-amber-300 bg-white p-6 shadow-sm">
+              <h1 className="flex items-center gap-2 text-lg font-semibold text-slate-950">
+                <AlertCircle className="h-5 w-5 text-amber-700" aria-hidden="true" />
+                Preselección no disponible
+              </h1>
+              <p role="alert" className="mt-3 text-sm leading-6 text-amber-900">
+                {preselectionError}
+              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                El dashboard y la votación siguen disponibles mientras se publican las reglas.
+              </p>
+              <button
+                type="button"
+                onClick={handleRetryRemote}
+                className="mt-4 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white hover:bg-[#5F1423]"
+              >
+                Reintentar
+              </button>
+            </section>
+          ) : (
+            <PreselectionSheet
+              ideas={ideas}
+              preselections={preselections}
+              activeVoter={authenticatedUser.memberId}
+              onUpdate={handleUpdatePreselection}
+              onOpenDetail={(id) => setSelectedIdeaId(id)}
+              onOpenChat={(ideaId) => {
+                setChatIdeaId(ideaId);
+                setIsChatOpen(true);
+              }}
+            />
+          )
         )}
 
         {activeTab === 'resumen' && (

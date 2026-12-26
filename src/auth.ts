@@ -148,7 +148,7 @@ function isMemberId(value: unknown): value is MemberId {
   return typeof value === 'string' && MEMBER_IDS.some((memberId) => memberId === value);
 }
 
-function isPermissionDenied(error: unknown): boolean {
+export function isPermissionDenied(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
