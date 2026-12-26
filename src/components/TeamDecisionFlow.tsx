@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
 import { TEAM_PROFILES } from '../data/initialData';
 import { getIdeaFamily, getIdeaPitch, getObjectiveScore } from '../data/objectiveEvidence';
 import type {
@@ -200,6 +200,8 @@ interface ScoreIdeasPanelProps {
   scores: MemberDecision['scores'];
   confirmed: boolean;
   allowFinalists: boolean;
+  backLabel: string;
+  onBack: () => void;
   onChangeScore: (ideaId: string, key: 'interes' | 'confianza', value: number) => void;
   onConfirm: () => void;
   onConfirmFinalists: (ideaIds: string[]) => void;
@@ -212,6 +214,8 @@ function ScoreIdeasPanel({
   scores,
   confirmed,
   allowFinalists,
+  backLabel,
+  onBack,
   onChangeScore,
   onConfirm,
   onConfirmFinalists,
@@ -249,16 +253,26 @@ function ScoreIdeasPanel({
 
   if (confirmed) {
     return (
-      <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-        <p className="font-semibold">Voto confirmado.</p>
-        <p className="mt-1">Las notas siguen ocultas hasta que confirmen los tres.</p>
+      <section className="space-y-3">
         <button
           type="button"
-          onClick={onReopen}
-          className="mt-3 min-h-10 rounded-xl border border-emerald-300 bg-white px-3 text-xs font-semibold"
+          onClick={onBack}
+          className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
         >
-          Reabrir mis votos
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          {backLabel}
         </button>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <p className="font-semibold">Voto confirmado.</p>
+          <p className="mt-1">Las notas siguen ocultas hasta que confirmen los tres.</p>
+          <button
+            type="button"
+            onClick={onReopen}
+            className="mt-3 min-h-10 rounded-xl border border-emerald-300 bg-white px-3 text-xs font-semibold"
+          >
+            Reabrir mis votos
+          </button>
+        </div>
       </section>
     );
   }
@@ -357,6 +371,14 @@ function ScoreIdeasPanel({
 
   return (
     <section className="space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        {backLabel}
+      </button>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Puntuar · ≈3 min</p>
@@ -450,7 +472,7 @@ function ScoreIdeasPanel({
         </article>
       )}
       {completedCount === ideas.length && (
-        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+        <section className="sticky bottom-[4.5rem] z-20 rounded-2xl border border-emerald-200 bg-emerald-50/95 p-4 shadow-lg backdrop-blur xl:bottom-3">
           <p className="text-sm font-semibold text-emerald-950">Todas tus ideas están puntuadas.</p>
           {allowFinalists && ideas.length > 2 && (
             <button
@@ -1212,19 +1234,14 @@ export function TeamDecisionFlow({
             <p className="mt-1 text-sm leading-5 text-slate-600">
               No hace falta marcar favoritas. Las explicaciones y ejemplos están disponibles idea por idea; tus notas permanecen privadas mientras el equipo decide.
             </p>
-            <button
-              type="button"
-              onClick={switchToDirectDecision}
-              className="mt-3 min-h-10 rounded-xl border border-[#7C1D30]/30 bg-white px-3 text-xs font-semibold text-[#7C1D30]"
-            >
-              Cambiar a decisión directa
-            </button>
           </div>
           <ScoreIdeasPanel
             ideas={ideas}
             scores={ownDecision.scores}
             confirmed={ownDecision.confirmed}
             allowFinalists
+            backLabel="Volver a Preparación"
+            onBack={switchToDirectDecision}
             onChangeScore={updateScore}
             onConfirm={() => updateDecision({ confirmed: true })}
             onConfirmFinalists={confirmFinalists}
@@ -1291,16 +1308,6 @@ export function TeamDecisionFlow({
                 </p>
               </section>
 
-              {scoreAllIdeas && (
-                <button
-                  type="button"
-                  onClick={switchToDirectDecision}
-                  className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
-                >
-                  Cambiar a decisión directa
-                </button>
-              )}
-
               {roundIdeas.length > 0 && ownDecision.decisionMode === 'direct' ? (
                 <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
                   <p className="text-sm font-semibold text-emerald-950">Tu decisión directa está guardada.</p>
@@ -1321,6 +1328,16 @@ export function TeamDecisionFlow({
                   scores={ownDecision.scores}
                   confirmed={ownDecision.confirmed}
                   allowFinalists={scoreAllIdeas}
+                  backLabel={scoreAllIdeas ? 'Volver a Preparación' : 'Volver a Favoritas'}
+                  onBack={
+                    scoreAllIdeas
+                      ? switchToDirectDecision
+                      : () => updateDecision({
+                          decisionMode: 'direct',
+                          phaseOneConfirmed: false,
+                          confirmed: false,
+                        })
+                  }
                   onChangeScore={updateScore}
                   onConfirm={() => updateDecision({ confirmed: true })}
                   onConfirmFinalists={confirmFinalists}
