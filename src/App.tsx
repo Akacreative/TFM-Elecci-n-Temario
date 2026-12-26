@@ -10,6 +10,7 @@ import { ReferenceGuide } from './components/ReferenceGuide';
 import { ScoreBreakdownDrawer } from './components/ScoreBreakdownDrawer';
 import { SummaryView } from './components/SummaryView';
 import { TopBar, type NavTab } from './components/TopBar';
+import { UsageGuideTour } from './components/UsageGuideTour';
 import { VoterSheet } from './components/VoterSheet';
 import {
   DEFAULT_WEIGHTS,
@@ -262,6 +263,8 @@ export default function App() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isProposalModalOpen, setIsProposalModalOpen] = useState(false);
   const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
+  const [isUsageGuideOpen, setIsUsageGuideOpen] = useState(false);
+  const [hasInitializedUsageGuide, setHasInitializedUsageGuide] = useState(false);
   const [isRemoteLoading, setIsRemoteLoading] = useState(false);
   const [isFirebaseAuthLoading, setIsFirebaseAuthLoading] = useState(true);
   const [remoteReady, setRemoteReady] = useState(false);
@@ -422,6 +425,17 @@ export default function App() {
       active = false;
     };
   }, [authenticatedUser, remoteRetry]);
+
+  useEffect(() => {
+    if (!authenticatedUser || !remoteReady) {
+      setIsUsageGuideOpen(false);
+      setHasInitializedUsageGuide(false);
+      return;
+    }
+    const key = `tfm_unie_usage_guide_v1_${authenticatedUser.memberId}`;
+    setIsUsageGuideOpen(window.localStorage.getItem(key) !== 'completed');
+    setHasInitializedUsageGuide(true);
+  }, [authenticatedUser?.memberId, remoteReady]);
 
   const memberVoteSignature = useMemo(() => {
     if (!authenticatedUser) return '';
@@ -1355,6 +1369,16 @@ export default function App() {
     );
   }
 
+  if (!hasInitializedUsageGuide) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F5F7FB] px-4">
+        <p className="text-sm font-medium text-slate-700" role="status">
+          Preparando el manual de uso…
+        </p>
+      </main>
+    );
+  }
+
   return (
     <div className="app-canvas min-h-screen text-slate-900">
       <TopBar
@@ -1362,6 +1386,7 @@ export default function App() {
         onChangeTab={setActiveTab}
         onOpenProposalModal={() => setIsProposalModalOpen(true)}
         onOpenPresentationModal={() => setIsPresentationModalOpen(true)}
+        onOpenUsageGuide={() => setIsUsageGuideOpen(true)}
         pendingCount={pendingCount}
         userName={
           TEAM_PROFILES.find((profile) => profile.id === authenticatedUser.memberId)?.shortLabel ??
@@ -1529,6 +1554,20 @@ export default function App() {
         onSendMessage={handleChatMessage}
         onAddDraft={handleAddChatDraft}
       />
+
+      {isUsageGuideOpen && (
+        <UsageGuideTour
+          memberName={
+            TEAM_PROFILES.find((profile) => profile.id === authenticatedUser.memberId)?.shortLabel ??
+            'Miembro'
+          }
+          onComplete={() => {
+            const key = `tfm_unie_usage_guide_v1_${authenticatedUser.memberId}`;
+            window.localStorage.setItem(key, 'completed');
+            setIsUsageGuideOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

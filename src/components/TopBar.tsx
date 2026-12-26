@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, CheckSquare, FileText, FolderKanban, LogOut, Presentation, Star } from 'lucide-react';
+import { BarChart3, BookOpen, CheckSquare, CircleHelp, FileText, FolderKanban, LogOut, Presentation, Star } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 export type NavTab = 'resumen' | 'preseleccion' | 'votacion' | 'catalogo' | 'guia';
@@ -8,6 +8,7 @@ interface TopBarProps {
   onChangeTab: (tab: NavTab) => void;
   onOpenProposalModal: () => void;
   onOpenPresentationModal: () => void;
+  onOpenUsageGuide: () => void;
   pendingCount: number;
   userName: string;
   onLogout: () => void;
@@ -31,6 +32,7 @@ export function TopBar({
   onChangeTab,
   onOpenProposalModal,
   onOpenPresentationModal,
+  onOpenUsageGuide,
   pendingCount,
   userName,
   onLogout,
@@ -93,6 +95,15 @@ export function TopBar({
           </nav>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={onOpenUsageGuide}
+              title="Abrir el manual de uso"
+              aria-label="Abrir el manual de uso"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-[#7C1D30]/30 hover:bg-[#FAF2F4] hover:text-[#7C1D30] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:h-10 sm:w-10"
+            >
+              <CircleHelp className="h-4 w-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={onOpenPresentationModal}
