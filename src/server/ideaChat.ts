@@ -254,11 +254,25 @@ function errorResponse(error: unknown): { status: number; body: IdeaChatResponse
       body: { error: 'Se alcanzó el límite temporal del servicio de IA. Inténtalo más tarde.' },
     };
   }
+  if (isServiceUnavailable(error)) {
+    return {
+      status: 503,
+      body: {
+        error: 'Gemini está temporalmente saturado. Espera unos segundos y vuelve a intentarlo.',
+      },
+    };
+  }
   console.error('Error en el chat de ideas:', message);
   return {
     status: 502,
     body: { error: 'No se pudo obtener una respuesta del asistente. Inténtalo de nuevo.' },
   };
+}
+
+function isServiceUnavailable(error: unknown): boolean {
+  if (isRecord(error) && (error.status === 503 || error.code === 503)) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return /"code"\s*:\s*503|"status"\s*:\s*"UNAVAILABLE"|high demand/i.test(message);
 }
 
 export async function handleIdeaChatRequest(
@@ -315,7 +329,7 @@ export async function handleIdeaChatRequest(
 
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY.trim() });
-    const response = await ai.models.generateContent({
+    const request = {
       model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
@@ -323,6 +337,11 @@ export async function handleIdeaChatRequest(
         responseSchema: CHAT_RESPONSE_SCHEMA,
         maxOutputTokens: 1400,
       },
+    };
+    const response = await ai.models.generateContent(request).catch(async (error: unknown) => {
+      if (!isServiceUnavailable(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return ai.models.generateContent(request);
     });
     const responseText = response.text?.trim();
     if (!responseText) {
