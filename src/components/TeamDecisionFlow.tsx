@@ -625,8 +625,14 @@ export function TeamDecisionFlow({
             className="rounded-2xl border border-slate-200 bg-white p-4 disabled:opacity-70"
           >
             <legend className="px-1 text-sm font-semibold text-slate-900">
-              ¿Cuántas ideas quieres conservar? <span className="font-mono text-[#7C1D30]">{ownDecision.favoriteLimit}</span>
+              ¿Cuántas ideas quieres conservar?
             </legend>
+            <div className="mt-2 flex items-center justify-between gap-3 text-xs">
+              <span className="text-slate-600">Cantidad que vas a elegir</span>
+              <span className="rounded-full bg-[#FAF2F4] px-2.5 py-1 font-bold text-[#7C1D30]">
+                {ownDecision.favoriteLimit} de {ideas.length}
+              </span>
+            </div>
             <input
               type="range"
               min="1"
@@ -645,14 +651,16 @@ export function TeamDecisionFlow({
                   setShowOnlyFavoritesList(true);
                 }
               }}
-              className="mt-4 w-full accent-[#7C1D30]"
+              className="mt-2 w-full accent-[#7C1D30]"
             />
             <div className="mt-1 flex justify-between font-mono text-xs text-slate-500">
               <span>1</span>
               <span>18 · conservar todas</span>
             </div>
             <p className="mt-2 text-xs leading-5 text-slate-500">
-              El deslizador fija la cantidad, no elige las ideas por ti. Marca las propuestas con la estrella y ordénalas; al completar el número verás solo las conservadas.
+              {ownDecision.favorites.length < ownDecision.favoriteLimit
+                ? `Elige ${ownDecision.favoriteLimit} ideas con la estrella de cada propuesta. Llevas ${ownDecision.favorites.length}/${ownDecision.favoriteLimit}; al completar esa cantidad, verás solo las conservadas.`
+                : `Ya has elegido ${ownDecision.favoriteLimit} ideas; abajo se muestran solo las conservadas. Puedes volver al catálogo para cambiar tu selección.`}
             </p>
           </fieldset>
 
