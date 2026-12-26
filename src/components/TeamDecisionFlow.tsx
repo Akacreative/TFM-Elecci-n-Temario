@@ -61,6 +61,24 @@ function isScoreComplete(
   return Boolean(score && score.interes >= 1 && score.confianza >= 1);
 }
 
+function getFavoritesForLimit(
+  ideas: IdeaItem[],
+  favorites: string[],
+  limit: FavoriteLimit
+): string[] {
+  const validIdeaIds = new Set(ideas.map((idea) => idea.id));
+  const nextFavorites = favorites.filter((ideaId) => validIdeaIds.has(ideaId)).slice(0, limit);
+  const includedIdeaIds = new Set(nextFavorites);
+  for (const idea of ideas) {
+    if (nextFavorites.length >= limit) break;
+    if (!includedIdeaIds.has(idea.id)) {
+      nextFavorites.push(idea.id);
+      includedIdeaIds.add(idea.id);
+    }
+  }
+  return nextFavorites;
+}
+
 function explainObjective(idea: IdeaItem): string[] {
   return [
     `Datos: ${idea.dataset}. ${idea.datasetNotes}`,
@@ -229,6 +247,9 @@ export function TeamDecisionFlow({
   const [ideaExplorerIdeaId, setIdeaExplorerIdeaId] = useState<string | null>(null);
   const [showSelectedFavorites, setShowSelectedFavorites] = useState(false);
   const phaseOneWasConfirmed = useRef(ownDecision.phaseOneConfirmed);
+  const initializedDefaultFavorites = useRef(
+    ownDecision.favorites.length > 0 || ownDecision.phaseOneConfirmed
+  );
   const allPhaseOneConfirmed = MEMBER_ORDER.every(
     (memberId) => progress[memberId].phaseOneConfirmed
   );
@@ -330,6 +351,23 @@ export function TeamDecisionFlow({
       started: ownDecision.started || Boolean(patch.started),
     });
   };
+  useEffect(() => {
+    if (initializedDefaultFavorites.current || ownDecision.phaseOneConfirmed || !ideas.length) return;
+    const favorites = getFavoritesForLimit(ideas, [], ownDecision.favoriteLimit);
+    if (favorites.length === 0) return;
+    initializedDefaultFavorites.current = true;
+    onUpdateDecision({
+      ...ownDecision,
+      favorites,
+      started: true,
+    });
+    setShowOnlyFavoritesList(true);
+  }, [
+    ideas,
+    onUpdateDecision,
+    ownDecision,
+    ownDecision.phaseOneConfirmed,
+  ]);
   const toggleFavorite = (ideaId: string) => {
     if (ownDecision.phaseOneConfirmed) return;
     const active = ownDecision.favorites.includes(ideaId);
@@ -642,14 +680,12 @@ export function TeamDecisionFlow({
               aria-label="Cantidad de ideas que quieres conservar"
               onChange={(event) => {
                 const favoriteLimit = Number(event.target.value) as FavoriteLimit;
-                const favorites = ownDecision.favorites.slice(0, favoriteLimit);
+                const favorites = getFavoritesForLimit(ideas, ownDecision.favorites, favoriteLimit);
                 updateDecision({
                   favoriteLimit,
                   favorites,
                 });
-                if (favorites.length > 0 && favorites.length === favoriteLimit) {
-                  setShowOnlyFavoritesList(true);
-                }
+                setShowOnlyFavoritesList(true);
               }}
               className="mt-2 w-full accent-[#7C1D30]"
             />
@@ -658,9 +694,7 @@ export function TeamDecisionFlow({
               <span>18 · conservar todas</span>
             </div>
             <p className="mt-2 text-xs leading-5 text-slate-500">
-              {ownDecision.favorites.length < ownDecision.favoriteLimit
-                ? `Elige ${ownDecision.favoriteLimit} ideas con la estrella de cada propuesta. Llevas ${ownDecision.favorites.length}/${ownDecision.favoriteLimit}; al completar esa cantidad, verás solo las conservadas.`
-                : `Ya has elegido ${ownDecision.favoriteLimit} ideas; abajo se muestran solo las conservadas. Puedes volver al catálogo para cambiar tu selección.`}
+              Al cambiar la cantidad se conservan las primeras ideas según el orden de la lista. Usa las estrellas para cambiar cuáles y las flechas para reordenarlas; puedes volver al catálogo completo cuando quieras.
             </p>
           </fieldset>
 
