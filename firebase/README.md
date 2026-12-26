@@ -33,6 +33,18 @@ ajustes de ponderación se comparten entre los tres miembros en tiempo real.
 7. En **Authentication → Settings → Authorized domains**, añade el dominio de
    Vercel de la aplicación. Después de configurar las variables, vuelve a
    desplegar.
+8. Para el chat de ideas, añade `GEMINI_API_KEY` como variable de entorno
+   privada del proyecto en Vercel.
+9. Para crear y exportar presentaciones, habilita **Google Slides API** y
+   **Google Drive API** en Google Cloud asociado al proyecto. La aplicación
+   solicita permiso al usuario que crea la presentación. Para enviar el archivo
+   por correo, habilita además **Gmail API**; el usuario autoriza ese permiso al
+   pulsar «Crear y enviar». La presentación se adjunta como PowerPoint (`.pptx`)
+   a la dirección que introduzca el usuario; descargarla no requiere Gmail.
+   Configura también la pantalla de consentimiento OAuth de Google y, si la app
+   permanece en modo de pruebas, añade como testers los correos de quienes la
+   usarán. La autorización puede mostrar una advertencia de Google mientras la
+   aplicación no esté verificada para esos permisos.
 
 Las reglas solo permiten crear el perfil propio si el correo está verificado y
 coincide con la lista de `settings/memberSignup`. Los miembros pueden leer los
@@ -40,6 +52,18 @@ votos del equipo y escribir únicamente los del perfil que les corresponde.
 Los cambios de votos, propuestas, pesos y ajuste z-score se sincronizan en tiempo
 real. El documento `sharedWorkspace/current` se crea automáticamente al entrar
 el primer miembro autorizado; no hace falta crearlo manualmente.
+
+La pestaña **Preselección** guarda en tiempo real el estado de cada miembro
+(`Me atrae`, `Neutral`, `Descartada` y hasta dos favoritas); no altera el ranking
+MCDA. Para el chatbot y las preselecciones hay que publicar las reglas vigentes
+de `firestore.rules` en Firestore → Rules.
+
+El chat de ideas está disponible desde Preselección; las propuestas generadas
+solo pasan al catálogo cuando un miembro pulsa «Revisado: añadir al catálogo».
+El botón **Presentación** crea un Google Slides en Drive, con secciones de
+resumen, pregunta, datos, método, reparto y límites para cada propuesta
+seleccionada. Se puede abrir el original, descargarlo como `.pptx` o enviarlo
+como adjunto a una dirección de correo introducida en el momento del envío.
 
 Las recomendaciones individuales y de consenso solo consideran votos completos,
 confirmados y no estimados. El consenso maximiza la menor puntuación individual;

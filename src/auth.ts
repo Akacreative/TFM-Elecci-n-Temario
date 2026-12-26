@@ -13,6 +13,8 @@ import {
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
+  linkWithPopup,
+  reauthenticateWithPopup,
   reload,
   sendEmailVerification,
   signInWithEmailAndPassword,
@@ -25,7 +27,16 @@ import {
   getFirebaseFirestore,
   waitForFirebaseUser,
 } from './firebase';
-import type { IdeaItem, MemberId, MemberVote, VotesState, Weights } from './types';
+import type {
+  IdeaItem,
+  MemberId,
+  MemberPreselection,
+  MemberVote,
+  PreselectionStatus,
+  PreselectionsState,
+  VotesState,
+  Weights,
+} from './types';
 import { CRITERIA_ORDER, MEMBER_IDS } from './utils/scoring';
 
 export interface MemberSession {
@@ -37,6 +48,10 @@ export interface SharedWorkspace {
   ideas: IdeaItem[];
   weights: Weights;
   useZScore: boolean;
+}
+
+export function createEmptyPreselections(): PreselectionsState {
+  return { A: {}, B: {}, C: {} };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -147,6 +162,10 @@ function isVetoType(value: unknown): value is MemberVote['veto'] {
     typeof value === 'string' &&
     ['ninguno', 'riesgo_datos', 'poco_atractivo'].some((veto) => veto === value)
   );
+}
+
+function isPreselectionStatus(value: unknown): value is PreselectionStatus {
+  return value === 'atrae' || value === 'neutral' || value === 'descartada';
 }
 
 function decodeScores(value: unknown): MemberVote['scores'] {
@@ -298,6 +317,41 @@ export async function signInWithGoogleMember(): Promise<MemberSession> {
   }
 }
 
+export async function connectGoogleWorkspace(): Promise<string> {
+  const auth = await getFirebaseAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Inicia sesión con tu cuenta del equipo antes de crear la presentación.');
+  }
+
+  const provider = new GoogleAuthProvider();
+  provider.addScope('https://www.googleapis.com/auth/presentations');
+  provider.addScope('https://www.googleapis.com/auth/drive.file');
+  provider.addScope('https://www.googleapis.com/auth/gmail.send');
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  const isGoogleLinked = user.providerData.some(
+    (providerInfo) => providerInfo.providerId === 'google.com'
+  );
+  const credential = isGoogleLinked
+    ? await reauthenticateWithPopup(user, provider)
+    : await linkWithPopup(user, provider);
+  const googleCredential = GoogleAuthProvider.credentialFromResult(credential);
+  if (!googleCredential?.accessToken) {
+    throw new Error('Google no devolvió un permiso de acceso para crear y enviar Slides.');
+  }
+  return googleCredential.accessToken;
+}
+
+export async function getMemberIdToken(): Promise<string> {
+  const auth = await getFirebaseAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Inicia sesión con una cuenta autorizada del equipo.');
+  }
+  return user.getIdToken();
+}
+
 export async function registerMember(email: string, password: string): Promise<void> {
   const auth = await getFirebaseAuth();
   const credential = await createUserWithEmailAndPassword(
@@ -330,6 +384,85 @@ export async function loadSharedVotes(): Promise<VotesState> {
     votes[decoded.ideaId][decoded.memberId] = decoded.vote;
   }
   return votes;
+}
+
+function decodePreselection(value: unknown): {
+  ideaId: string;
+  memberId: MemberId;
+  selection: MemberPreselection;
+} {
+  if (!isRecord(value)) {
+    throw new Error('Firestore contiene una preselección con formato no válido.');
+  }
+  const ideaId = value.ideaId;
+  const memberId = value.memberId;
+  const status = value.status;
+  const favorita = value.favorita;
+  if (
+    typeof ideaId !== 'string' ||
+    !ideaId ||
+    !isMemberId(memberId) ||
+    !isPreselectionStatus(status) ||
+    typeof favorita !== 'boolean'
+  ) {
+    throw new Error('Firestore contiene una preselección con datos no válidos.');
+  }
+  return { ideaId, memberId, selection: { status, favorita } };
+}
+
+export async function loadSharedPreselections(): Promise<PreselectionsState> {
+  const snapshot = await getDocs(
+    collection(getFirebaseFirestore(), 'memberPreselections')
+  );
+  const preselections = createEmptyPreselections();
+  for (const document of snapshot.docs) {
+    const decoded = decodePreselection(document.data());
+    preselections[decoded.memberId][decoded.ideaId] = decoded.selection;
+  }
+  return preselections;
+}
+
+export async function saveMemberPreselections(
+  session: MemberSession,
+  ideas: IdeaItem[],
+  preselections: PreselectionsState
+): Promise<void> {
+  const db = getFirebaseFirestore();
+  const batch = writeBatch(db);
+  for (const idea of ideas) {
+    const selection =
+      preselections[session.memberId]?.[idea.id] ??
+      { status: 'neutral', favorita: false };
+    batch.set(
+      doc(db, 'memberPreselections', `${idea.id}__${session.memberId}`),
+      {
+        ideaId: idea.id,
+        memberId: session.memberId,
+        status: selection.status,
+        favorita: selection.favorita,
+        updatedAt: Timestamp.now(),
+      }
+    );
+  }
+  await batch.commit();
+}
+
+export function subscribeToSharedPreselections(
+  onPreselections: (preselections: PreselectionsState) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(getFirebaseFirestore(), 'memberPreselections'),
+    (snapshot) => {
+      const preselections = createEmptyPreselections();
+      for (const document of snapshot.docs) {
+        const decoded = decodePreselection(document.data());
+        preselections[decoded.memberId][decoded.ideaId] = decoded.selection;
+      }
+      onPreselections(preselections);
+    },
+    onError
+  );
 }
 
 export async function loadSharedWorkspace(

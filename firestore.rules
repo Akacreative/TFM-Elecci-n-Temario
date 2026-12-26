@@ -86,6 +86,22 @@ service cloud.firestore {
         data.useZScore is bool;
     }
 
+    function validPreselection(documentId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'ideaId', 'memberId', 'status', 'favorita', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'ideaId', 'memberId', 'status', 'favorita', 'updatedAt'
+        ]) &&
+        data.ideaId is string &&
+        data.memberId == get(profilePath()).data.memberId &&
+        documentId == data.ideaId + '__' + data.memberId &&
+        data.status in ['atrae', 'neutral', 'descartada'] &&
+        data.favorita is bool &&
+        data.updatedAt is timestamp;
+    }
+
     match /memberProfiles/{userId} {
       allow get: if request.auth != null && request.auth.uid == userId;
       allow create: if validMemberProfile(userId);
@@ -114,6 +130,13 @@ service cloud.firestore {
         isTeamMember() &&
         validSharedWorkspace();
       allow list, delete: if false;
+    }
+
+    match /memberPreselections/{documentId} {
+      allow read: if isTeamMember();
+      allow create, update: if isTeamMember() && validPreselection(documentId);
+      allow delete: if isTeamMember() &&
+        resource.data.memberId == get(profilePath()).data.memberId;
     }
   }
 }

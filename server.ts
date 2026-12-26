@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { handleIdeaChatRequest } from './src/server/ideaChat';
 
 dotenv.config();
 
@@ -190,6 +191,11 @@ function getFriendlyError(err: unknown): { status: number; message: string } {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  app.post('/api/idea-chat', async (req, res) => {
+    const result = await handleIdeaChatRequest(req.body, req.get('authorization'));
+    res.status(result.status).json(result.body);
+  });
 
   app.post('/api/diagnose', async (req, res) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();

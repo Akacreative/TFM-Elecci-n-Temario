@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { CatalogManager } from './components/CatalogManager';
+import { IdeaChatPanel } from './components/IdeaChatPanel';
 import { LoginScreen } from './components/LoginScreen';
+import { PreselectionSheet } from './components/PreselectionSheet';
+import { PresentationExportModal } from './components/PresentationExportModal';
 import { ProposalExportModal } from './components/ProposalExportModal';
 import { ReferenceGuide } from './components/ReferenceGuide';
 import { ScoreBreakdownDrawer } from './components/ScoreBreakdownDrawer';
@@ -17,16 +20,22 @@ import {
 } from './data/initialData';
 import { enrichIdeaWithDossier } from './data/ideaDossiers';
 import {
+  connectGoogleWorkspace,
+  createEmptyPreselections,
+  getMemberIdToken,
   loadSharedWorkspace,
+  loadSharedPreselections,
   loadSharedVotes,
   registerMember,
   restoreMemberSession,
   saveSharedWorkspace,
+  saveMemberPreselections,
   saveMemberVotes,
   signInMember,
   signInWithGoogleMember,
   signOutMember,
   subscribeToSharedWorkspace,
+  subscribeToSharedPreselections,
   subscribeToSharedVotes,
   type MemberSession,
   type SharedWorkspace,
@@ -34,9 +43,12 @@ import {
 import type {
   CriterionKey,
   DiagnosisResponse,
+  IdeaChatDraft,
   IdeaItem,
   MemberId,
   MemberVote,
+  PreselectionStatus,
+  PreselectionsState,
   ScoredIdea,
   VetoType,
   VotesState,
@@ -238,11 +250,17 @@ export default function App() {
   const [diagnosis, setDiagnosis] = useState<DiagnosisResponse | null>(
     initial.diagnosis
   );
+  const [preselections, setPreselections] = useState<PreselectionsState>(
+    createEmptyPreselections
+  );
 
-  const [activeTab, setActiveTab] = useState<NavTab>('resumen');
+  const [activeTab, setActiveTab] = useState<NavTab>('preseleccion');
   const [activeVoter, setActiveVoter] = useState<MemberId>('A');
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
+  const [chatIdeaId, setChatIdeaId] = useState<string | null>(null);
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [isProposalModalOpen, setIsProposalModalOpen] = useState(false);
+  const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [isRemoteLoading, setIsRemoteLoading] = useState(false);
   const [isFirebaseAuthLoading, setIsFirebaseAuthLoading] = useState(true);
   const [remoteReady, setRemoteReady] = useState(false);
@@ -253,8 +271,10 @@ export default function App() {
   const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const lastSavedMemberVotes = useRef<string | null>(null);
+  const lastSavedPreselections = useRef<string | null>(null);
   const lastSavedWorkspace = useRef<string | null>(null);
   const currentVotesRef = useRef(votes);
+  const currentPreselectionsRef = useRef(preselections);
   const currentIdeasRef = useRef(ideas);
   const currentWeightsRef = useRef(weights);
   const currentUseZScoreRef = useRef(useZScore);
@@ -301,6 +321,10 @@ export default function App() {
   }, [votes]);
 
   useEffect(() => {
+    currentPreselectionsRef.current = preselections;
+  }, [preselections]);
+
+  useEffect(() => {
     currentIdeasRef.current = ideas;
   }, [ideas]);
 
@@ -318,6 +342,7 @@ export default function App() {
       setRemoteReady(false);
       setRemoteError(null);
       lastSavedMemberVotes.current = null;
+      lastSavedPreselections.current = null;
       lastSavedWorkspace.current = null;
       return;
     }
@@ -344,7 +369,10 @@ export default function App() {
         setWeights(workspace.weights);
         setUseZScore(workspace.useZScore);
 
-        const remoteVotes = await loadSharedVotes();
+        const [remoteVotes, remotePreselections] = await Promise.all([
+          loadSharedVotes(),
+          loadSharedPreselections(),
+        ]);
         if (!active) return;
         const merged = mergeRemoteVotes(sharedIdeas, remoteVotes);
         const memberId = authenticatedUser.memberId;
@@ -353,6 +381,17 @@ export default function App() {
         );
         currentVotesRef.current = merged;
         setVotes(merged);
+        setPreselections(remotePreselections);
+        currentPreselectionsRef.current = remotePreselections;
+        lastSavedPreselections.current = JSON.stringify(
+          sharedIdeas.map(
+            (idea) =>
+              remotePreselections[memberId]?.[idea.id] ?? {
+                status: 'neutral',
+                favorita: false,
+              }
+          )
+        );
         setMemberConfirmed(getConfirmedMembers(sharedIdeas, merged));
         setActiveVoter(memberId);
         setRemoteReady(true);
@@ -410,6 +449,56 @@ export default function App() {
       window.clearTimeout(timer);
     };
   }, [authenticatedUser, ideas, votes, remoteReady, memberVoteSignature]);
+
+  const memberPreselectionSignature = useMemo(() => {
+    if (!authenticatedUser) return '';
+    return JSON.stringify(
+      ideas.map(
+        (idea) =>
+          preselections[authenticatedUser.memberId]?.[idea.id] ?? {
+            status: 'neutral',
+            favorita: false,
+          }
+      )
+    );
+  }, [authenticatedUser, ideas, preselections]);
+
+  useEffect(() => {
+    if (
+      !authenticatedUser ||
+      !remoteReady ||
+      memberPreselectionSignature === lastSavedPreselections.current
+    ) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      saveMemberPreselections(authenticatedUser, ideas, preselections)
+        .then(() => {
+          if (active) lastSavedPreselections.current = memberPreselectionSignature;
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            showToast(
+              'error',
+              error instanceof Error
+                ? `No se guardó la preselección: ${error.message}`
+                : 'No se pudo guardar la preselección.'
+            );
+          }
+        });
+    }, 500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    authenticatedUser,
+    ideas,
+    preselections,
+    remoteReady,
+    memberPreselectionSignature,
+  ]);
 
   const sharedWorkspaceSignature = useMemo(
     () => JSON.stringify({ ideas, weights, useZScore }),
@@ -489,6 +578,62 @@ export default function App() {
         if (active && !workspaceErrorShown.current) {
           workspaceErrorShown.current = true;
           showToast('error', `No se pudieron actualizar las propuestas y ponderaciones: ${error.message}`);
+        }
+      }
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [authenticatedUser, remoteReady]);
+
+  useEffect(() => {
+    if (!authenticatedUser || !remoteReady) return;
+    let active = true;
+    const unsubscribe = subscribeToSharedPreselections(
+      (remotePreselections) => {
+        if (!active) return;
+        const memberId = authenticatedUser.memberId;
+        const localSelections = currentPreselectionsRef.current[memberId] ?? {};
+        const localSignature = JSON.stringify(
+          currentIdeasRef.current.map(
+            (idea) =>
+              localSelections[idea.id] ?? {
+                status: 'neutral',
+                favorita: false,
+              }
+          )
+        );
+        const remoteSignature = JSON.stringify(
+          currentIdeasRef.current.map(
+            (idea) =>
+              remotePreselections[memberId]?.[idea.id] ?? {
+                status: 'neutral',
+                favorita: false,
+              }
+          )
+        );
+        const hasPendingLocalChanges =
+          lastSavedPreselections.current !== null &&
+          localSignature !== lastSavedPreselections.current;
+        const merged = hasPendingLocalChanges
+          ? {
+              ...remotePreselections,
+              [memberId]: localSelections,
+            }
+          : remotePreselections;
+        currentPreselectionsRef.current = merged;
+        setPreselections(merged);
+        if (!hasPendingLocalChanges) {
+          lastSavedPreselections.current = remoteSignature;
+        }
+      },
+      (error) => {
+        if (active) {
+          showToast(
+            'error',
+            `No se pudieron actualizar las preselecciones: ${error.message}`
+          );
         }
       }
     );
@@ -795,6 +940,113 @@ export default function App() {
     }
   };
 
+  const handleUpdatePreselection = (
+    ideaId: string,
+    status: PreselectionStatus,
+    favorita: boolean
+  ) => {
+    if (!authenticatedUser || !ideas.some((idea) => idea.id === ideaId)) return;
+    const memberId = authenticatedUser.memberId;
+    const current = preselections[memberId]?.[ideaId] ?? {
+      status: 'neutral' as const,
+      favorita: false,
+    };
+    const selections = ideas.flatMap((idea) => {
+      const selection = preselections[memberId]?.[idea.id];
+      return selection ? [selection] : [];
+    });
+    if (
+      status === 'atrae' &&
+      current.status !== 'atrae' &&
+      selections.filter((selection) => selection.status === 'atrae').length >= 6
+    ) {
+      showToast('error', 'Puedes marcar como máximo 6 propuestas que te atraen.');
+      return;
+    }
+    if (
+      favorita &&
+      !current.favorita &&
+      selections.filter((selection) => selection.favorita).length >= 2
+    ) {
+      showToast('error', 'Puedes marcar como máximo 2 propuestas favoritas.');
+      return;
+    }
+    setPreselections((previous) => ({
+      ...previous,
+      [memberId]: {
+        ...previous[memberId],
+        [ideaId]: { status, favorita },
+      },
+    }));
+    currentPreselectionsRef.current = {
+      ...currentPreselectionsRef.current,
+      [memberId]: {
+        ...currentPreselectionsRef.current[memberId],
+        [ideaId]: { status, favorita },
+      },
+    };
+  };
+
+  const handleAddChatDraft = (draft: IdeaChatDraft) => {
+    if (ideas.length >= 100) {
+      showToast('error', 'El catálogo ha alcanzado el máximo de 100 propuestas.');
+      return;
+    }
+    if (
+      ideas.some(
+        (idea) => idea.title.trim().toLocaleLowerCase() === draft.title.trim().toLocaleLowerCase()
+      )
+    ) {
+      showToast('error', 'Ya existe una propuesta con ese título en el catálogo.');
+      return;
+    }
+    const newIdea: IdeaItem = {
+      id: `chat-${crypto.randomUUID()}`,
+      code: `IA-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+      ...draft,
+      origin: 'propuesta_equipo',
+      isCustom: true,
+      referenceScore: null,
+      referenceLabel: 'Borrador aprobado desde el chat',
+      recommendedShortlist: false,
+    };
+    handleSaveIdea(enrichIdeaWithDossier(newIdea), true);
+    setActiveTab('catalogo');
+  };
+
+  const handleChatMessage = async (
+    message: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }>
+  ) => {
+    const token = await getMemberIdToken();
+    const idea = chatIdeaId ? ideas.find((item) => item.id === chatIdeaId) : undefined;
+    const response = await fetch('/api/idea-chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        message,
+        history,
+        idea,
+        catalog: ideas.map(({ code, title }) => ({ code, title })),
+      }),
+    });
+    const data = (await response.json()) as {
+      answer?: string;
+      ideaDraft?: IdeaChatDraft | null;
+      error?: string;
+    };
+    if (!response.ok) {
+      throw new Error(data.error || 'No se pudo obtener una respuesta del chat.');
+    }
+    if (!data.answer) {
+      throw new Error('El chat devolvió una respuesta vacía.');
+    }
+    return { answer: data.answer, ideaDraft: data.ideaDraft ?? null };
+  };
+
   const handleDeleteIdea = (id: string) => {
     const target = ideas.find((i) => i.id === id);
     setIdeas((prev) => prev.filter((item) => item.id !== id));
@@ -1076,6 +1328,7 @@ export default function App() {
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         onOpenProposalModal={() => setIsProposalModalOpen(true)}
+        onOpenPresentationModal={() => setIsPresentationModalOpen(true)}
         pendingCount={pendingCount}
         userName={
           TEAM_PROFILES.find((profile) => profile.id === authenticatedUser.memberId)?.shortLabel ??
@@ -1116,6 +1369,20 @@ export default function App() {
       )}
 
       <main className="mx-auto max-w-[1440px] px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8">
+        {activeTab === 'preseleccion' && (
+          <PreselectionSheet
+            ideas={ideas}
+            preselections={preselections}
+            activeVoter={authenticatedUser.memberId}
+            onUpdate={handleUpdatePreselection}
+            onOpenDetail={(id) => setSelectedIdeaId(id)}
+            onOpenChat={(ideaId) => {
+              setChatIdeaId(ideaId);
+              setIsChatOpen(true);
+            }}
+          />
+        )}
+
         {activeTab === 'resumen' && (
           <SummaryView
             ranked={ranked}
@@ -1192,6 +1459,22 @@ export default function App() {
         useZScore={useZScore}
         memberConfirmed={memberConfirmed}
         diagnosis={diagnosis}
+      />
+
+      <PresentationExportModal
+        isOpen={isPresentationModalOpen}
+        onClose={() => setIsPresentationModalOpen(false)}
+        ranked={ranked}
+        onConnectGoogle={connectGoogleWorkspace}
+        onNotify={(type, text) => showToast(type, text)}
+      />
+
+      <IdeaChatPanel
+        isOpen={isChatOpen}
+        idea={chatIdeaId ? ideas.find((idea) => idea.id === chatIdeaId) ?? null : null}
+        onClose={() => setIsChatOpen(false)}
+        onSendMessage={handleChatMessage}
+        onAddDraft={handleAddChatDraft}
       />
     </div>
   );

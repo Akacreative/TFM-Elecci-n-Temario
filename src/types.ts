@@ -89,6 +89,35 @@ export interface MemberVote {
 
 export type VotesState = Record<string, Record<MemberId, MemberVote>>;
 
+export type PreselectionStatus = 'atrae' | 'neutral' | 'descartada';
+
+export interface MemberPreselection {
+  status: PreselectionStatus;
+  favorita: boolean;
+}
+
+export type PreselectionsState = Record<
+  MemberId,
+  Record<string, MemberPreselection>
+>;
+
+export interface IdeaChatDraft {
+  title: string;
+  academicTitle: string;
+  sector: string;
+  dataset: string;
+  datasetNotes: string;
+  dataRisk: DataRiskLevel;
+  dataRiskReason: string;
+  hypothesis: string;
+  stack: string;
+  kpi: string;
+  roleSplit: IdeaItem['roleSplit'];
+  limitations: string;
+  planB: string;
+  overview: string;
+}
+
 export interface VoterStats {
   memberId: MemberId;
   mean: number;

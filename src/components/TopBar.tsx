@@ -1,12 +1,13 @@
-import { BarChart3, BookOpen, CheckSquare, FileText, FolderKanban, LogOut } from 'lucide-react';
+import { BarChart3, BookOpen, CheckSquare, FileText, FolderKanban, LogOut, Presentation, Star } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-export type NavTab = 'resumen' | 'votacion' | 'catalogo' | 'guia';
+export type NavTab = 'resumen' | 'preseleccion' | 'votacion' | 'catalogo' | 'guia';
 
 interface TopBarProps {
   activeTab: NavTab;
   onChangeTab: (tab: NavTab) => void;
   onOpenProposalModal: () => void;
+  onOpenPresentationModal: () => void;
   pendingCount: number;
   userName: string;
   onLogout: () => void;
@@ -19,6 +20,7 @@ const NAV_ITEMS: Array<{
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }> = [
   { id: 'resumen', label: 'Dashboard', mobileLabel: 'Dashboard', icon: BarChart3 },
+  { id: 'preseleccion', label: 'Preselección', mobileLabel: 'Elegir', icon: Star },
   { id: 'votacion', label: 'Votación', mobileLabel: 'Votación', icon: CheckSquare },
   { id: 'catalogo', label: 'Catálogo', mobileLabel: 'Catálogo', icon: FolderKanban },
   { id: 'guia', label: 'Guía UNIE', mobileLabel: 'Guía', icon: BookOpen },
@@ -28,6 +30,7 @@ export function TopBar({
   activeTab,
   onChangeTab,
   onOpenProposalModal,
+  onOpenPresentationModal,
   pendingCount,
   userName,
   onLogout,
@@ -51,7 +54,7 @@ export function TopBar({
 
           <nav
             aria-label="Navegación principal"
-            className="hidden items-center gap-1 md:flex lg:gap-2"
+            className="hidden items-center gap-1 lg:flex lg:gap-2"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
@@ -89,6 +92,15 @@ export function TopBar({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
+              onClick={onOpenPresentationModal}
+              title="Crear, descargar o enviar una presentación de propuestas"
+              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:px-3"
+            >
+              <Presentation className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden xl:inline">Presentación</span>
+            </button>
+            <button
+              type="button"
               onClick={onOpenProposalModal}
               title="Ver, copiar o descargar el resumen listo para entregar el 13 de enero"
               className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-md bg-[#7C1D30] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#5F1423] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
@@ -121,7 +133,7 @@ export function TopBar({
 
       <nav
         aria-label="Navegación móvil"
-        className="pb-safe fixed right-0 bottom-0 left-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+        className="pb-safe fixed right-0 bottom-0 left-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
