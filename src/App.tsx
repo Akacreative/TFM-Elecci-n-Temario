@@ -21,7 +21,7 @@ import {
 } from './data/initialData';
 import { enrichIdeaWithDossier } from './data/ideaDossiers';
 import {
-  connectGoogleWorkspace,
+  connectGoogleMail,
   createEmptyPreselections,
   getMemberIdToken,
   isPermissionDenied,
@@ -1543,7 +1543,7 @@ export default function App() {
         isOpen={isPresentationModalOpen}
         onClose={() => setIsPresentationModalOpen(false)}
         ranked={ranked}
-        onConnectGoogle={connectGoogleWorkspace}
+        onConnectGoogleMail={connectGoogleMail}
         onNotify={(type, text) => showToast(type, text)}
       />
 

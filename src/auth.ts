@@ -317,16 +317,14 @@ export async function signInWithGoogleMember(): Promise<MemberSession> {
   }
 }
 
-export async function connectGoogleWorkspace(): Promise<string> {
+export async function connectGoogleMail(): Promise<string> {
   const auth = await getFirebaseAuth();
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Inicia sesión con tu cuenta del equipo antes de crear la presentación.');
+    throw new Error('Inicia sesión con tu cuenta del equipo antes de enviar la presentación.');
   }
 
   const provider = new GoogleAuthProvider();
-  provider.addScope('https://www.googleapis.com/auth/presentations');
-  provider.addScope('https://www.googleapis.com/auth/drive.file');
   provider.addScope('https://www.googleapis.com/auth/gmail.send');
   provider.setCustomParameters({ prompt: 'select_account' });
 
@@ -338,7 +336,7 @@ export async function connectGoogleWorkspace(): Promise<string> {
     : await linkWithPopup(user, provider);
   const googleCredential = GoogleAuthProvider.credentialFromResult(credential);
   if (!googleCredential?.accessToken) {
-    throw new Error('Google no devolvió un permiso de acceso para crear y enviar Slides.');
+    throw new Error('Google no devolvió un permiso de acceso para enviar el correo.');
   }
   return googleCredential.accessToken;
 }

@@ -1,17 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Download, LoaderCircle, Mail, Presentation, X } from 'lucide-react';
 import type { ScoredIdea } from '../types';
-import {
-  createAndExportPresentation,
-  downloadPresentation,
-  emailPresentation,
-} from '../utils/googleSlides';
+import { createLocalPresentation } from '../utils/localPresentation';
+import { downloadPresentation, emailPresentation } from '../utils/presentationDelivery';
 
 interface PresentationExportModalProps {
   isOpen: boolean;
   onClose: () => void;
   ranked: ScoredIdea[];
-  onConnectGoogle: () => Promise<string>;
+  onConnectGoogleMail: () => Promise<string>;
   onNotify: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -19,14 +16,13 @@ export function PresentationExportModal({
   isOpen,
   onClose,
   ranked,
-  onConnectGoogle,
+  onConnectGoogleMail,
   onNotify,
 }: PresentationExportModalProps) {
   const available = useMemo(() => ranked.slice(0, 10), [ranked]);
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
   const [email, setEmail] = useState('');
-  const [slidesUrl, setSlidesUrl] = useState<string | null>(null);
-  const [isWorking, setIsWorking] = useState(false);
+  const [workingAction, setWorkingAction] = useState<'download' | 'email' | null>(null);
 
   if (!isOpen) return null;
 
@@ -48,7 +44,8 @@ export function PresentationExportModal({
     });
   };
 
-  const generate = async (sendToEmail: boolean) => {
+  const generate = async (action: 'download' | 'email') => {
+    const sendToEmail = action === 'email';
     if (!selected.length) {
       onNotify('error', 'Selecciona al menos una propuesta para la presentación.');
       return;
@@ -57,12 +54,11 @@ export function PresentationExportModal({
       onNotify('error', 'Escribe el correo al que quieres enviar la presentación.');
       return;
     }
-    setIsWorking(true);
+    setWorkingAction(action);
     try {
-      const accessToken = await onConnectGoogle();
-      const presentation = await createAndExportPresentation(accessToken, selected);
-      setSlidesUrl(presentation.slidesUrl);
+      const presentation = await createLocalPresentation(selected);
       if (sendToEmail) {
+        const accessToken = await onConnectGoogleMail();
         await emailPresentation(
           accessToken,
           email,
@@ -82,7 +78,7 @@ export function PresentationExportModal({
           : 'No se pudo crear o enviar la presentación.'
       );
     } finally {
-      setIsWorking(false);
+      setWorkingAction(null);
     }
   };
 
@@ -102,14 +98,13 @@ export function PresentationExportModal({
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">
               <Presentation className="h-3.5 w-3.5" aria-hidden="true" />
-              Presentación Google Slides
+              Presentación PowerPoint
             </p>
             <h2 id="presentation-modal-title" className="mt-1 font-display text-lg font-semibold text-slate-950">
               Descargar o enviar propuestas
             </h2>
             <p className="mt-1 text-sm leading-5 text-slate-600">
-              Se crea una presentación en tu Google Drive y se exporta como PowerPoint (.pptx).
-              El envío por correo es opcional y adjunta el archivo.
+              Descarga el PowerPoint directamente en tu dispositivo. Enviar por correo es opcional.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 text-slate-500 hover:bg-slate-100">
@@ -159,18 +154,8 @@ export function PresentationExportModal({
                 />
               </label>
               <p className="text-xs leading-5 text-slate-500">
-                Google pedirá autorización para crear Slides y, si envías, usar Gmail. Requiere que el proveedor Google esté habilitado en Firebase Authentication.
+                Descargar no requiere cuenta de Google ni correo. Si eliges enviar, Google pedirá autorización para usar Gmail.
               </p>
-              {slidesUrl && (
-                <a
-                  href={slidesUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex text-sm font-medium text-[#7C1D30] underline"
-                >
-                  Abrir la presentación original en Google Slides
-                </a>
-              )}
             </>
           )}
         </div>
@@ -178,21 +163,21 @@ export function PresentationExportModal({
         <footer className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
           <button
             type="button"
-            disabled={isWorking || selected.length === 0}
-            onClick={() => void generate(false)}
+            disabled={workingAction !== null || selected.length === 0}
+            onClick={() => void generate('download')}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
-            {isWorking ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-            Crear y descargar
+            {workingAction === 'download' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+            Descargar PowerPoint
           </button>
           <button
             type="button"
-            disabled={isWorking || selected.length === 0 || !email.trim()}
-            onClick={() => void generate(true)}
+            disabled={workingAction !== null || selected.length === 0 || !email.trim()}
+            onClick={() => void generate('email')}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white hover:bg-[#5F1423] disabled:opacity-50"
           >
-            {isWorking ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Mail className="h-4 w-4" aria-hidden="true" />}
-            Crear y enviar
+            {workingAction === 'email' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Mail className="h-4 w-4" aria-hidden="true" />}
+            Enviar por correo
           </button>
         </footer>
       </section>
