@@ -316,6 +316,7 @@ export default function App() {
     return calculateDecisionRanking(
       roundIdeas,
       revealedScores,
+      teamFavorites,
       cut.favoriteCounts,
       workspace.g,
       cut.vetoes
@@ -422,8 +423,8 @@ export default function App() {
         .catch((error: unknown) => {
           if (active) {
             setDecisionLoadError(
-              isPermissionDenied(error) && ownDecision.favoriteLimit > 3
-                ? 'Para guardar 4 o 5 favoritas, el administrador debe publicar las reglas nuevas de Firestore incluidas en firestore.rules.'
+              isPermissionDenied(error)
+                ? 'Para guardar la selección y el modo de decisión nuevos, el administrador debe publicar las reglas actualizadas de firestore.rules.'
                 : error instanceof Error
                   ? `No se guardó tu votación: ${error.message}`
                   : 'No se pudo guardar tu votación.'
@@ -520,7 +521,8 @@ export default function App() {
         'Propuesta',
         'Sector',
         'Semáforo de datos',
-        'Favorita',
+        'Método de decisión',
+        'Prioridad en mi selección',
         'Interés (1–5)',
         'Confianza (1–5)',
         'Veto · motivo',
@@ -535,7 +537,10 @@ export default function App() {
           idea.title,
           idea.sector,
           idea.dataRisk,
-          ownDecision.favorites.includes(idea.id) ? 'Sí' : 'No',
+          ownDecision.decisionMode === 'direct' ? 'Decisión directa' : 'Puntuación',
+          ownDecision.favorites.includes(idea.id)
+            ? ownDecision.favorites.indexOf(idea.id) + 1
+            : '',
           score?.interes ?? '',
           score?.confianza ?? '',
           ownDecision.vetoes[idea.id] ?? '',

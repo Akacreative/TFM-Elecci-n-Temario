@@ -64,7 +64,9 @@ export function TeamVoteDashboard({
       'Propuesta',
       'Familia',
       ...MEMBER_ORDER.flatMap((memberId) => [
+        `${MEMBER_LABELS[memberId]} · Método`,
         `${MEMBER_LABELS[memberId]} · Favorita`,
+        `${MEMBER_LABELS[memberId]} · Prioridad`,
         `${MEMBER_LABELS[memberId]} · Interés`,
         `${MEMBER_LABELS[memberId]} · Confianza`,
         `${MEMBER_LABELS[memberId]} · Veto`,
@@ -85,8 +87,11 @@ export function TeamVoteDashboard({
         getIdeaFamily(idea),
         ...MEMBER_ORDER.flatMap((memberId) => {
           const vote = scores[memberId][idea.id];
+          const position = favorites[memberId].favorites.indexOf(idea.id);
           return [
+            favorites[memberId].decisionMode === 'direct' ? 'Decisión directa' : 'Puntuación',
             favorites[memberId].favorites.includes(idea.id) ? 'Sí' : 'No',
+            position < 0 ? null : position + 1,
             vote?.interes ?? null,
             vote?.confianza ?? null,
             vetoes.find((veto) => veto.memberId === memberId)?.reason ?? '',
@@ -117,8 +122,31 @@ export function TeamVoteDashboard({
         const votes = {} as Record<MemberId, TeamRecommendationVote>;
         for (const memberId of MEMBER_ORDER) {
           const vote = scores[memberId][item.idea.id];
-          if (!vote) return [];
-          votes[memberId] = { interes: vote.interes, confianza: vote.confianza };
+          const memberFavorites = favorites[memberId];
+          const priority = memberFavorites.favorites.indexOf(item.idea.id);
+          if (memberFavorites.decisionMode === 'direct') {
+            const derivedScore = priority < 0
+              ? 1
+              : Math.round(
+                  1 +
+                  (4 * (memberFavorites.favorites.length - priority)) /
+                    memberFavorites.favorites.length
+                );
+            votes[memberId] = {
+              interes: derivedScore,
+              confianza: derivedScore,
+              method: 'direct',
+              priority: priority < 0 ? null : priority + 1,
+            };
+          } else {
+            if (!vote) return [];
+            votes[memberId] = {
+              interes: vote.interes,
+              confianza: vote.confianza,
+              method: 'score',
+              priority: priority < 0 ? null : priority + 1,
+            };
+          }
         }
         return [{
           code: item.idea.code,
@@ -203,16 +231,23 @@ export function TeamVoteDashboard({
                   {MEMBER_ORDER.map((memberId) => {
                     const vote = scores[memberId][idea.id];
                     const isFavorite = favorites[memberId].favorites.includes(idea.id);
+                    const preferencePosition = favorites[memberId].favorites.indexOf(idea.id);
                     const veto = vetoes.find((entry) => entry.memberId === memberId);
                     return (
                       <td key={memberId} className="min-w-40 px-3 py-3 text-slate-700">
                         <span className={`inline-flex rounded-full px-2 py-1 font-semibold ${
                           isFavorite ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600'
                         }`}>
-                          {isFavorite ? '★ Favorita' : 'No favorita'}
+                          {isFavorite ? `★ Prioridad ${preferencePosition + 1}` : 'No seleccionada'}
                         </span>
-                        <p className="mt-1.5">Interés: {vote ? `${vote.interes}/5` : '—'}</p>
-                        <p>Confianza: {vote ? `${vote.confianza}/5` : '—'}</p>
+                        {favorites[memberId].decisionMode === 'direct' ? (
+                          <p className="mt-1.5">Decisión directa</p>
+                        ) : (
+                          <>
+                            <p className="mt-1.5">Interés: {vote ? `${vote.interes}/5` : '—'}</p>
+                            <p>Confianza: {vote ? `${vote.confianza}/5` : '—'}</p>
+                          </>
+                        )}
                         {veto && (
                           <p className="mt-1.5 max-w-48 break-words text-rose-800">
                             Veto: {veto.reason}

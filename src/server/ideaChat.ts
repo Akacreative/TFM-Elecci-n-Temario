@@ -276,14 +276,17 @@ function decodeTeamDecision(value: unknown): TeamRecommendationContext | null {
     for (const memberId of ['A', 'B', 'C'] as const) {
       const vote = candidate.votes[memberId];
       if (!isRecord(vote)) return [];
-      const { interes, confianza } = vote;
+      const { interes, confianza, method, priority } = vote;
       if (
         typeof interes !== 'number' || !Number.isInteger(interes) || interes < 1 || interes > 5 ||
-        typeof confianza !== 'number' || !Number.isInteger(confianza) || confianza < 1 || confianza > 5
+        typeof confianza !== 'number' || !Number.isInteger(confianza) || confianza < 1 || confianza > 5 ||
+        (method !== 'direct' && method !== 'score') ||
+        (priority !== null &&
+          (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 1 || priority > 18))
       ) {
         return [];
       }
-      votes[memberId] = { interes, confianza };
+      votes[memberId] = { interes, confianza, method, priority };
     }
     if (
       !code || !title || !family ||
@@ -408,7 +411,7 @@ export async function handleIdeaChatRequest(
       : `Catálogo actual (no repitas propuestas existentes): ${JSON.stringify(catalog)}`,
     ...(teamDecision
       ? [
-          'El usuario pide una recomendación del equipo. Los miembros son A=Aimane, B=Stalin Jaramillo y C=José Antonio. Usa exclusivamente estas puntuaciones confirmadas de los tres y las métricas calculadas; no inventes preferencias. Explica por qué encaja, señala cualquier desacuerdo y ofrece una alternativa solo si aporta valor. No cambies votos ni presentes la recomendación como decisión obligatoria.',
+          'El usuario pide una recomendación del equipo. Los miembros son A=Aimane, B=Stalin Jaramillo y C=José Antonio. Usa exclusivamente estas preferencias confirmadas y las métricas calculadas; no inventes preferencias. Un voto con method=direct se deriva del orden de selección (priority null indica no seleccionada) y no es una puntuación declarada; method=score sí contiene Interés y Confianza puntuados. Explica por qué encaja, señala cualquier desacuerdo y ofrece una alternativa solo si aporta valor. No cambies votos ni presentes la recomendación como decisión obligatoria.',
           `Datos confirmados de la decisión: ${JSON.stringify(teamDecision)}`,
         ]
       : []),

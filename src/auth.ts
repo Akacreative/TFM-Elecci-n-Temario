@@ -31,6 +31,7 @@ import type {
   IdeaItem,
   DecisionProgress,
   MemberDecision,
+  DecisionMode,
   FavoriteLimit,
   MemberId,
   MemberPreselection,
@@ -66,6 +67,7 @@ export function createEmptyMemberDecision(): MemberDecision {
     started: false,
     favorites: [],
     favoriteLimit: 3,
+    decisionMode: 'direct',
     vetoes: {},
     scores: {},
     phaseOneConfirmed: false,
@@ -191,7 +193,11 @@ function isMemberId(value: unknown): value is MemberId {
 }
 
 function isFavoriteLimit(value: unknown): value is FavoriteLimit {
-  return value === 3 || value === 4 || value === 5;
+  return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 18;
+}
+
+function isDecisionMode(value: unknown): value is DecisionMode {
+  return value === 'direct' || value === 'score';
 }
 
 function decodeDecisionProgress(memberId: MemberId, value: unknown): DecisionProgress {
@@ -216,6 +222,7 @@ function decodeDecisionProgress(memberId: MemberId, value: unknown): DecisionPro
 function decodeFavoriteBallot(value: unknown): {
   favorites: string[];
   favoriteLimit: FavoriteLimit;
+  decisionMode: DecisionMode;
   vetoes: Record<string, string>;
   phaseOneConfirmed: boolean;
 } {
@@ -224,9 +231,14 @@ function decodeFavoriteBallot(value: unknown): {
   }
   const favorites = value.favorites;
   const favoriteLimit = value.favoriteLimit === undefined ? 3 : value.favoriteLimit;
+  const phaseOneConfirmed = value.phaseOneConfirmed;
+  const decisionMode = value.decisionMode === undefined
+    ? 'score'
+    : value.decisionMode;
   const vetoes: Record<string, string> = {};
   if (
     !isFavoriteLimit(favoriteLimit) ||
+    !isDecisionMode(decisionMode) ||
     favorites.length > favoriteLimit ||
     favorites.some((ideaId) => typeof ideaId !== 'string' || !ideaId) ||
     new Set(favorites).size !== favorites.length
@@ -241,16 +253,17 @@ function decodeFavoriteBallot(value: unknown): {
   }
   if (
     Object.keys(vetoes).length > 1 ||
-    typeof value.phaseOneConfirmed !== 'boolean' ||
-    (value.phaseOneConfirmed && favorites.length !== favoriteLimit)
+    typeof phaseOneConfirmed !== 'boolean' ||
+    (phaseOneConfirmed && favorites.length !== favoriteLimit)
   ) {
     throw new Error('Firestore contiene una votación de fase 1 no válida.');
   }
   return {
     favorites,
     favoriteLimit,
+    decisionMode,
     vetoes,
-    phaseOneConfirmed: value.phaseOneConfirmed,
+    phaseOneConfirmed,
   };
 }
 
@@ -547,19 +560,40 @@ export async function loadOwnTeamDecision(memberId: MemberId): Promise<MemberDec
 }
 
 export async function loadTeamFavoriteBallots(): Promise<
-  Record<MemberId, { favorites: string[]; vetoes: Record<string, string> }>
+  Record<MemberId, {
+    favorites: string[];
+    favoriteLimit: FavoriteLimit;
+    decisionMode: DecisionMode;
+    vetoes: Record<string, string>;
+  }>
 > {
   const db = getFirebaseFirestore();
   const ballots = {} as Record<
     MemberId,
-    { favorites: string[]; vetoes: Record<string, string> }
+    {
+      favorites: string[];
+      favoriteLimit: FavoriteLimit;
+      decisionMode: DecisionMode;
+      vetoes: Record<string, string>;
+    }
   >;
   for (const memberId of MEMBER_IDS) {
     const snapshot = await getDoc(doc(db, 'teamFavorites', memberId));
     const ballot = snapshot.exists()
       ? decodeFavoriteBallot(snapshot.data())
-      : { favorites: [], vetoes: {}, phaseOneConfirmed: false };
-    ballots[memberId] = { favorites: ballot.favorites, vetoes: ballot.vetoes };
+      : {
+          favorites: [],
+          favoriteLimit: 3 as FavoriteLimit,
+          decisionMode: 'direct' as DecisionMode,
+          vetoes: {},
+          phaseOneConfirmed: false,
+        };
+    ballots[memberId] = {
+      favorites: ballot.favorites,
+      favoriteLimit: ballot.favoriteLimit,
+      decisionMode: ballot.decisionMode,
+      vetoes: ballot.vetoes,
+    };
   }
   return ballots;
 }
@@ -648,6 +682,7 @@ export async function saveMemberDecision(
 ): Promise<void> {
   if (
     !isFavoriteLimit(decision.favoriteLimit) ||
+    !isDecisionMode(decision.decisionMode) ||
     decision.favorites.length > decision.favoriteLimit ||
     (decision.phaseOneConfirmed && decision.favorites.length !== decision.favoriteLimit) ||
     new Set(decision.favorites).size !== decision.favorites.length ||
@@ -676,7 +711,8 @@ export async function saveMemberDecision(
   batch.set(doc(db, 'teamFavorites', memberId), {
     memberId,
     favorites: decision.favorites,
-    ...(decision.favoriteLimit === 3 ? {} : { favoriteLimit: decision.favoriteLimit }),
+    favoriteLimit: decision.favoriteLimit,
+    decisionMode: decision.decisionMode,
     vetoes: decision.vetoes,
     phaseOneConfirmed: decision.phaseOneConfirmed,
     updatedAt: Timestamp.now(),

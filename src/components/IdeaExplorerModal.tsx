@@ -54,7 +54,7 @@ export function IdeaExplorerModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar recorrido y volver a votar"
+            aria-label="Cerrar recorrido y volver a la decisión"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -128,14 +128,14 @@ export function IdeaExplorerModal({
             onClick={onClose}
             className="min-h-11 rounded-xl px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
           >
-            Omitir y votar
+            Omitir explicación
           </button>
           <button
             type="button"
             onClick={activeIndex === ideas.length - 1 ? onClose : () => moveTo(activeIndex + 1)}
             className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-[#7C1D30] px-4 text-sm font-bold text-white"
           >
-            {activeIndex === ideas.length - 1 ? 'Terminar y elegir favoritas' : 'Siguiente idea'}
+            {activeIndex === ideas.length - 1 ? 'Terminar recorrido' : 'Siguiente idea'}
             {activeIndex < ideas.length - 1 && <ChevronRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </footer>

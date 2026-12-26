@@ -119,7 +119,7 @@ service cloud.firestore {
       let data = request.resource.data;
       let favoriteLimit = 'favoriteLimit' in data ? data.favoriteLimit : 3;
       return data.keys().hasOnly([
-          'memberId', 'favorites', 'favoriteLimit', 'vetoes', 'phaseOneConfirmed', 'updatedAt'
+          'memberId', 'favorites', 'favoriteLimit', 'decisionMode', 'vetoes', 'phaseOneConfirmed', 'updatedAt'
         ]) &&
         data.keys().hasAll([
           'memberId', 'favorites', 'vetoes', 'phaseOneConfirmed', 'updatedAt'
@@ -127,9 +127,12 @@ service cloud.firestore {
         data.memberId == memberId &&
         memberId == currentMemberId() &&
         data.favorites is list &&
-        favoriteLimit in [3, 4, 5] &&
+        favoriteLimit is int &&
+        favoriteLimit >= 1 &&
+        favoriteLimit <= 18 &&
         data.favorites.size() <= favoriteLimit &&
         (!data.phaseOneConfirmed || data.favorites.size() == favoriteLimit) &&
+        (!('decisionMode' in data) || data.decisionMode in ['direct', 'score']) &&
         data.vetoes is map &&
         data.vetoes.size() <= 1 &&
         !data.favorites.hasAny(data.vetoes.keys()) &&

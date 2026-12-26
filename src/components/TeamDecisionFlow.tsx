@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, LockKeyhole, MessageSquareText, Presentation, RotateCcw, ShieldAlert, Star } from 'lucide-react';
 import { TEAM_PROFILES } from '../data/initialData';
 import { getIdeaFamily, getIdeaPitch, getObjectiveScore } from '../data/objectiveEvidence';
 import type {
@@ -226,7 +226,7 @@ export function TeamDecisionFlow({
   const [search, setSearch] = useState('');
   const [isIdeaExplorerOpen, setIsIdeaExplorerOpen] = useState(false);
   const [ideaExplorerIdeaId, setIdeaExplorerIdeaId] = useState<string | null>(null);
-  const [showOnlyUnselectedIdeas, setShowOnlyUnselectedIdeas] = useState(false);
+  const [showSelectedFavorites, setShowSelectedFavorites] = useState(false);
   const phaseOneWasConfirmed = useRef(ownDecision.phaseOneConfirmed);
   const allPhaseOneConfirmed = MEMBER_ORDER.every(
     (memberId) => progress[memberId].phaseOneConfirmed
@@ -270,27 +270,30 @@ export function TeamDecisionFlow({
       ? 'Fase 1 · Favoritas'
       : !allPhaseOneConfirmed
         ? 'Esperando al equipo'
+        : ownDecision.decisionMode === 'direct' && ownDecision.confirmed
+          ? 'Esperando al equipo'
         : 'Fase 2 · Puntuar';
   const visibleTeamFavorites = allPhaseOneConfirmed ? teamFavorites : null;
   const vetoDetails = allConfirmed ? cut?.vetoes ?? [] : [];
   const ranking = useMemo(
-    () => allConfirmed && cut && revealedScores
+    () => allConfirmed && cut && revealedScores && teamFavorites
       ? calculateDecisionRanking(
           roundIdeas,
           revealedScores,
+          teamFavorites,
           cut.favoriteCounts,
           g,
           cut.vetoes
         )
       : [],
-    [allConfirmed, cut, revealedScores, roundIdeas, g]
+    [allConfirmed, cut, revealedScores, teamFavorites, roundIdeas, g]
   );
   const topThree = useMemo(() => getTopThreeByFamily(ranking), [ranking]);
   const query = search.trim().toLocaleLowerCase('es');
   const roundIds = new Set(cut?.ideaIds ?? []);
   const outsideIdeas = ideas.filter((idea) => !roundIds.has(idea.id));
-  const unselectedIdeas = ideas.filter(
-    (idea) => !ownDecision.favorites.includes(idea.id)
+  const selectedIdeas = ownDecision.favorites.flatMap(
+    (ideaId) => ideas.filter((idea) => idea.id === ideaId)
   );
   const filteredIdeas = ideas.filter((idea) =>
     !query ||
@@ -302,17 +305,17 @@ export function TeamDecisionFlow({
     if (
       ownDecision.phaseOneConfirmed &&
       !phaseOneWasConfirmed.current &&
-      unselectedIdeas.length > 0
+      selectedIdeas.length > 0
     ) {
       setIdeaExplorerIdeaId(null);
-      setShowOnlyUnselectedIdeas(true);
+      setShowSelectedFavorites(true);
       setIsIdeaExplorerOpen(true);
     }
     phaseOneWasConfirmed.current = ownDecision.phaseOneConfirmed;
-  }, [ownDecision.phaseOneConfirmed, unselectedIdeas.length]);
+  }, [ownDecision.phaseOneConfirmed, selectedIdeas.length]);
   const openIdeaExplorer = (ideaId: string | null = null) => {
     setIdeaExplorerIdeaId(ideaId);
-    setShowOnlyUnselectedIdeas(false);
+    setShowSelectedFavorites(false);
     setIsIdeaExplorerOpen(true);
   };
   const closeIdeaExplorer = () => {
@@ -335,6 +338,15 @@ export function TeamDecisionFlow({
         : [...ownDecision.favorites, ideaId],
       started: true,
     });
+  };
+  const moveFavorite = (ideaId: string, offset: -1 | 1) => {
+    if (ownDecision.phaseOneConfirmed) return;
+    const index = ownDecision.favorites.indexOf(ideaId);
+    const targetIndex = index + offset;
+    if (index < 0 || targetIndex < 0 || targetIndex >= ownDecision.favorites.length) return;
+    const favorites = [...ownDecision.favorites];
+    [favorites[index], favorites[targetIndex]] = [favorites[targetIndex], favorites[index]];
+    updateDecision({ favorites });
   };
   const toggleVeto = (ideaId: string) => {
     if (ownDecision.phaseOneConfirmed) return;
@@ -393,6 +405,8 @@ export function TeamDecisionFlow({
                   ? `Elige ${ownDecision.favoriteLimit} favoritas en privado. Nadie verá tus elecciones antes de cerrar esta fase.`
                   : !allPhaseOneConfirmed
                     ? 'Tu selección está guardada. Las demás personas aún están eligiendo; sus votos siguen ocultos.'
+                    : ownDecision.decisionMode === 'direct' && ownDecision.confirmed
+                      ? 'Tu decisión directa está guardada. Puedes cambiar a puntuación mientras el equipo termina.'
                     : 'Puntúa cada propuesta del corte. Tus notas se mantienen privadas hasta que confirmen los tres.'}
             </p>
           </div>
@@ -556,7 +570,7 @@ export function TeamDecisionFlow({
             <div>
               <p className="text-sm font-semibold text-violet-950">¿Quieres explorar las propuestas?</p>
               <p className="mt-1 text-xs leading-5 text-violet-900">
-                Puedes explorar todo el catálogo ahora; al confirmar tus favoritas, verás las ideas restantes con explicación y ejemplo.
+                Puedes explorar todo el catálogo ahora; al confirmar tu selección, verás las ideas conservadas con explicación y ejemplo.
               </p>
             </div>
             <button
@@ -573,28 +587,60 @@ export function TeamDecisionFlow({
             disabled={ownDecision.phaseOneConfirmed}
             className="rounded-2xl border border-slate-200 bg-white p-4 disabled:opacity-70"
           >
-            <legend className="px-1 text-sm font-semibold text-slate-900">¿Cuántas favoritas quieres elegir?</legend>
-            <div role="radiogroup" aria-label="Cantidad de ideas favoritas" className="mt-2 grid grid-cols-3 gap-2">
-              {([3, 4, 5] as const).map((limit: FavoriteLimit) => (
+            <legend className="px-1 text-sm font-semibold text-slate-900">¿Cómo quieres decidir?</legend>
+            <div role="radiogroup" aria-label="Método de decisión" className="mt-2 grid gap-2 sm:grid-cols-2">
+              {([
+                ['direct', 'Decidir directamente', 'Tu orden de favoritas será tu voto; no tienes que puntuar.'],
+                ['score', 'Comparar puntuando', 'Después podrás puntuar Interés y Confianza para las ideas del corte.'],
+              ] as const).map(([mode, label, description]) => (
                 <button
-                  key={limit}
+                  key={mode}
                   type="button"
                   role="radio"
-                  aria-checked={ownDecision.favoriteLimit === limit}
-                  disabled={limit < ownDecision.favorites.length}
-                  onClick={() => updateDecision({ favoriteLimit: limit })}
-                  className={`min-h-11 rounded-xl border text-sm font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
-                    ownDecision.favoriteLimit === limit
-                      ? 'border-[#7C1D30] bg-[#FAF2F4] text-[#7C1D30]'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  aria-checked={ownDecision.decisionMode === mode}
+                  onClick={() => updateDecision({ decisionMode: mode })}
+                  className={`min-h-20 rounded-xl border p-3 text-left ${
+                    ownDecision.decisionMode === mode
+                      ? 'border-[#7C1D30] bg-[#FAF2F4]'
+                      : 'border-slate-300 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  {limit} ideas
+                  <span className="block text-sm font-bold text-slate-900">{label}</span>
+                  <span className="mt-1 block text-xs leading-5 text-slate-600">{description}</span>
                 </button>
               ))}
             </div>
+          </fieldset>
+
+          <fieldset
+            disabled={ownDecision.phaseOneConfirmed}
+            className="rounded-2xl border border-slate-200 bg-white p-4 disabled:opacity-70"
+          >
+            <legend className="px-1 text-sm font-semibold text-slate-900">
+              ¿Cuántas ideas quieres conservar? <span className="font-mono text-[#7C1D30]">{ownDecision.favoriteLimit}</span>
+            </legend>
+            <input
+              type="range"
+              min="1"
+              max="18"
+              step="1"
+              value={ownDecision.favoriteLimit}
+              aria-label="Cantidad de ideas que quieres conservar"
+              onChange={(event) => {
+                const favoriteLimit = Number(event.target.value) as FavoriteLimit;
+                updateDecision({
+                  favoriteLimit,
+                  favorites: ownDecision.favorites.slice(0, favoriteLimit),
+                });
+              }}
+              className="mt-4 w-full accent-[#7C1D30]"
+            />
+            <div className="mt-1 flex justify-between font-mono text-xs text-slate-500">
+              <span>1</span>
+              <span>18 · conservar todas</span>
+            </div>
             <p className="mt-2 text-xs leading-5 text-slate-500">
-              Cada persona elige su propio número. Para bajar el límite, quita primero las favoritas que sobren.
+              Marca las ideas en orden de preferencia. Al reducir el número, se conservan las primeras de tu lista.
             </p>
           </fieldset>
 
@@ -624,21 +670,50 @@ export function TeamDecisionFlow({
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span className="font-mono font-bold">#{idea.code}</span>
+                        {isFavorite && (
+                          <span className="rounded-full bg-[#FAF2F4] px-2 py-0.5 font-bold text-[#7C1D30]">
+                            Prioridad {ownDecision.favorites.indexOf(idea.id) + 1}
+                          </span>
+                        )}
                         <span>Familia: {family}</span>
                         <RiskIndicator level={idea.dataRisk} compact />
                       </p>
                       <h3 className="mt-2 font-semibold leading-snug text-slate-950">{idea.title}</h3>
                     </div>
-                    <button
-                      type="button"
-                      disabled={ownDecision.phaseOneConfirmed || (!isFavorite && ownDecision.favorites.length >= ownDecision.favoriteLimit) || hasVeto}
-                      aria-pressed={isFavorite}
-                      aria-label={isFavorite ? `Quitar ${idea.title} de favoritas` : `Marcar ${idea.title} favorita`}
-                      onClick={() => toggleFavorite(idea.id)}
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border disabled:opacity-40 ${isFavorite ? 'border-[#7C1D30] bg-[#7C1D30] text-white' : 'border-slate-300 bg-white text-slate-600'}`}
-                    >
-                      <Star className="h-5 w-5" fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {isFavorite && (
+                        <div className="flex flex-col">
+                          <button
+                            type="button"
+                            disabled={ownDecision.phaseOneConfirmed || ownDecision.favorites.indexOf(idea.id) === 0}
+                            aria-label={`Subir ${idea.title} en el orden de preferencia`}
+                            onClick={() => moveFavorite(idea.id, -1)}
+                            className="flex h-5 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ownDecision.phaseOneConfirmed || ownDecision.favorites.indexOf(idea.id) === ownDecision.favorites.length - 1}
+                            aria-label={`Bajar ${idea.title} en el orden de preferencia`}
+                            onClick={() => moveFavorite(idea.id, 1)}
+                            className="flex h-5 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={ownDecision.phaseOneConfirmed || (!isFavorite && ownDecision.favorites.length >= ownDecision.favoriteLimit) || hasVeto}
+                        aria-pressed={isFavorite}
+                        aria-label={isFavorite ? `Quitar ${idea.title} de favoritas` : `Marcar ${idea.title} favorita`}
+                        onClick={() => toggleFavorite(idea.id)}
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl border disabled:opacity-40 ${isFavorite ? 'border-[#7C1D30] bg-[#7C1D30] text-white' : 'border-slate-300 bg-white text-slate-600'}`}
+                      >
+                        <Star className="h-5 w-5" fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                   <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">{getIdeaPitch(idea)}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -696,12 +771,17 @@ export function TeamDecisionFlow({
                 ownDecision.favorites.length !== ownDecision.favoriteLimit ||
                 Object.values(ownDecision.vetoes).some((reason) => !reason.trim())
               }
-              onClick={() => updateDecision({ phaseOneConfirmed: true, confirmed: false })}
+              onClick={() => updateDecision({
+                phaseOneConfirmed: true,
+                confirmed: ownDecision.decisionMode === 'direct',
+              })}
               className="min-h-12 w-full rounded-xl bg-[#7C1D30] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
               {ownDecision.phaseOneConfirmed
                 ? 'Favoritas confirmadas'
-                : `Confirmar mis ${ownDecision.favoriteLimit} favoritas`}
+                : ownDecision.decisionMode === 'direct'
+                  ? 'Confirmar mi decisión directa'
+                  : `Confirmar mis ${ownDecision.favoriteLimit} favoritas`}
             </button>
           </div>
         </section>
@@ -712,8 +792,17 @@ export function TeamDecisionFlow({
           <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Fase 1 · completada</p>
           <h2 className="mt-1 font-display text-xl font-bold text-slate-950">Esperando las elecciones del equipo</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Tus favoritas y cualquier veto quedan ocultos. Cuando los tres hayan cerrado esta fase, se calculará el corte.
+            Tu selección y cualquier veto quedan ocultos. Cuando los tres hayan cerrado esta fase, se calculará el corte.
           </p>
+          {ownDecision.decisionMode === 'direct' && ownDecision.confirmed && (
+            <button
+              type="button"
+              onClick={() => updateDecision({ decisionMode: 'score', confirmed: false })}
+              className="mt-4 min-h-11 rounded-xl border border-[#7C1D30] bg-white px-4 text-sm font-semibold text-[#7C1D30]"
+            >
+              Puntuar después para comparar
+            </button>
+          )}
           <div className="mt-4">
             <StatusAvatars currentMember={currentMember} progress={progress} />
           </div>
@@ -742,11 +831,25 @@ export function TeamDecisionFlow({
                   {cut.rescueCount > 0 && ` · ${cut.rescueCount} rescatada${cut.rescueCount === 1 ? '' : 's'}`}
                 </h2>
                 <p className="mt-1 text-sm leading-5 text-slate-600">
-                  Mínimo 2 favoritas, sin veto; objetivo completa hasta 5 y desempata el máximo de 8.
+                  Se priorizan las ideas compartidas por el equipo; el objetivo completa hasta 5 y desempata el máximo de 8. Si los tres eligen puntuar todas, pasan las 18.
                 </p>
               </section>
 
-              {roundIdeas.length > 0 && !ownDecision.confirmed ? (
+              {roundIdeas.length > 0 && ownDecision.decisionMode === 'direct' ? (
+                <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="text-sm font-semibold text-emerald-950">Tu decisión directa está guardada.</p>
+                  <p className="mt-1 text-sm leading-5 text-emerald-900">
+                    Tu orden de favoritas cuenta como tu preferencia. Puedes puntuar estas ideas si quieres compararlas.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => updateDecision({ decisionMode: 'score', confirmed: false })}
+                    className="mt-3 min-h-11 rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-900"
+                  >
+                    Puntuar ahora
+                  </button>
+                </section>
+              ) : roundIdeas.length > 0 && !ownDecision.confirmed ? (
                 <section className="space-y-4">
                   {ownDecision.confirmed ? (
                     <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -937,9 +1040,18 @@ export function TeamDecisionFlow({
             <div className="flex items-start gap-2">
               <LockKeyhole className="mt-0.5 h-4 w-4 text-emerald-800" aria-hidden="true" />
               <p className="text-sm leading-5 text-emerald-950">
-                Las tres personas han confirmado. Las notas individuales se revelan ahora y no antes.
+                Las tres personas han confirmado. Las aportaciones individuales se revelan ahora y no antes.
               </p>
             </div>
+            {ownDecision.decisionMode === 'direct' && (
+              <button
+                type="button"
+                onClick={() => updateDecision({ decisionMode: 'score', confirmed: false })}
+                className="mt-3 min-h-10 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900"
+              >
+                Reabrir para puntuar y comparar
+              </button>
+            )}
           </section>
           {teamFavorites && revealedScores && cut && (
             <TeamVoteDashboard
@@ -1025,7 +1137,7 @@ export function TeamDecisionFlow({
       )}
       <IdeaExplorerModal
         isOpen={isIdeaExplorerOpen}
-        ideas={showOnlyUnselectedIdeas ? unselectedIdeas : ideas}
+        ideas={showSelectedFavorites ? selectedIdeas : ideas}
         initialIdeaId={ideaExplorerIdeaId}
         onClose={closeIdeaExplorer}
       />

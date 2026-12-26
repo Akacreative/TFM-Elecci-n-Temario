@@ -3,12 +3,19 @@ import type {
   MemberId,
   ObjectiveEvidence,
   DecisionProgress,
+  DecisionMode,
+  FavoriteLimit,
 } from '../types';
 import { getIdeaFamily, getObjectiveScore } from '../data/objectiveEvidence';
 
 export type FavoriteBallots = Record<
   MemberId,
-  { favorites: string[]; vetoes: Record<string, string> }
+  {
+    favorites: string[];
+    favoriteLimit: FavoriteLimit;
+    decisionMode: DecisionMode;
+    vetoes: Record<string, string>;
+  }
 >;
 
 export type MemberScoreBallots = Record<
@@ -70,23 +77,38 @@ export function calculateDecisionCut(
     }
   }
 
+  const favoritePriority = (ideaId: string) =>
+    (['A', 'B', 'C'] as const).reduce((total, memberId) => {
+      const { favorites } = ballots[memberId];
+      const rank = favorites.indexOf(ideaId);
+      return total + (rank < 0 ? 0 : (100 * (favorites.length - rank)) / favorites.length);
+    }, 0);
   const byFavoriteAndObjective = (left: IdeaItem, right: IdeaItem) =>
     (favoriteCounts[right.id] ?? 0) - (favoriteCounts[left.id] ?? 0) ||
+    favoritePriority(right.id) - favoritePriority(left.id) ||
     objectiveFor(right) - objectiveFor(left) ||
     left.code.localeCompare(right.code, 'es', { numeric: true });
 
   const eligible = ideas.filter((idea) => !vetoedIds.has(idea.id));
-  let initial = eligible.filter((idea) => (favoriteCounts[idea.id] ?? 0) >= 2);
-  if (initial.length > 8) {
+  const everyoneChoseAllToScore = (['A', 'B', 'C'] as const).every(
+    (memberId) =>
+      ballots[memberId].decisionMode === 'score' &&
+      ballots[memberId].favorites.length === ideas.length
+  );
+  let initial = everyoneChoseAllToScore
+    ? eligible
+    : eligible.filter((idea) => (favoriteCounts[idea.id] ?? 0) >= 2);
+  if (!everyoneChoseAllToScore && initial.length > 8) {
     initial = [...initial].sort(byFavoriteAndObjective).slice(0, 8);
-  } else if (initial.length < 5) {
+  } else if (!everyoneChoseAllToScore && initial.length < 5) {
     const included = new Set(initial.map((idea) => idea.id));
     const fill = eligible
       .filter((idea) => !included.has(idea.id))
       .sort(
         (left, right) =>
-          objectiveFor(right) - objectiveFor(left) ||
           (favoriteCounts[right.id] ?? 0) - (favoriteCounts[left.id] ?? 0) ||
+          favoritePriority(right.id) - favoritePriority(left.id) ||
+          objectiveFor(right) - objectiveFor(left) ||
           left.code.localeCompare(right.code, 'es', { numeric: true })
       );
     initial = [...initial, ...fill.slice(0, 5 - initial.length)];
@@ -108,6 +130,7 @@ export function calculateDecisionCut(
 export function calculateDecisionRanking(
   ideas: IdeaItem[],
   ballots: MemberScoreBallots,
+  favoriteBallots: FavoriteBallots,
   favoriteCounts: Record<string, number>,
   gPercent: number,
   vetoes: DecisionCut['vetoes']
@@ -117,17 +140,28 @@ export function calculateDecisionRanking(
   return ideas
     .filter((idea) => !vetoedIds.has(idea.id))
     .flatMap((idea): RankedDecisionIdea[] => {
-      const personalScores = (['A', 'B', 'C'] as const).map(
-        (memberId) => ballots[memberId]?.[idea.id]
-      );
-      if (personalScores.some((score) => !score)) return [];
       const preferenceByMember = {} as Record<MemberId, number>;
-      (['A', 'B', 'C'] as const).forEach((memberId, index) => {
-        const score = personalScores[index];
-        if (!score) return;
+      let allPreferencesAvailable = true;
+      (['A', 'B', 'C'] as const).forEach((memberId) => {
+        const memberBallot = favoriteBallots[memberId];
+        if (memberBallot.decisionMode === 'direct') {
+          const rank = memberBallot.favorites.indexOf(idea.id);
+          preferenceByMember[memberId] =
+            rank < 0
+              ? 0
+              : (100 * (memberBallot.favorites.length - rank)) /
+                memberBallot.favorites.length;
+          return;
+        }
+        const score = ballots[memberId]?.[idea.id];
+        if (!score) {
+          allPreferencesAvailable = false;
+          return;
+        }
         preferenceByMember[memberId] =
           ((((score.interes + score.confianza) / 2) - 1) / 4) * 100;
       });
+      if (!allPreferencesAvailable) return [];
       const preferences = Object.values(preferenceByMember);
       const minimumPreference = Math.min(...preferences);
       const averagePreference =

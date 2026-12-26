@@ -8,7 +8,10 @@ export type CriterionKey =
   | 'tiempo';
 
 export type DecisionScoreKey = 'interes' | 'confianza';
-export type FavoriteLimit = 3 | 4 | 5;
+export type FavoriteLimit =
+  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+  | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18;
+export type DecisionMode = 'direct' | 'score';
 
 export interface ObjectiveEvidence {
   datos: number;
@@ -24,6 +27,7 @@ export interface MemberDecision {
   started: boolean;
   favorites: string[];
   favoriteLimit: FavoriteLimit;
+  decisionMode: DecisionMode;
   vetoes: Record<string, string>;
   scores: Record<string, { interes: number; confianza: number }>;
   phaseOneConfirmed: boolean;
@@ -33,6 +37,8 @@ export interface MemberDecision {
 export interface TeamRecommendationVote {
   interes: number;
   confianza: number;
+  method: DecisionMode;
+  priority: number | null;
 }
 
 export interface TeamRecommendationCandidate {
