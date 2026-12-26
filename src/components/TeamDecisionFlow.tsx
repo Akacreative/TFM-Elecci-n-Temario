@@ -224,6 +224,7 @@ export function TeamDecisionFlow({
 }: TeamDecisionFlowProps) {
   const [activeIdeaIndex, setActiveIdeaIndex] = useState(0);
   const [search, setSearch] = useState('');
+  const [showOnlyFavoritesList, setShowOnlyFavoritesList] = useState(false);
   const [isIdeaExplorerOpen, setIsIdeaExplorerOpen] = useState(false);
   const [ideaExplorerIdeaId, setIdeaExplorerIdeaId] = useState<string | null>(null);
   const [showSelectedFavorites, setShowSelectedFavorites] = useState(false);
@@ -295,11 +296,12 @@ export function TeamDecisionFlow({
   const selectedIdeas = ownDecision.favorites.flatMap(
     (ideaId) => ideas.filter((idea) => idea.id === ideaId)
   );
-  const filteredIdeas = ideas.filter((idea) =>
-    !query ||
-    idea.title.toLocaleLowerCase('es').includes(query) ||
-    idea.code.includes(query) ||
-    idea.sector.toLocaleLowerCase('es').includes(query)
+  const filteredIdeas = (showOnlyFavoritesList ? selectedIdeas : ideas).filter(
+    (idea) =>
+      !query ||
+      idea.title.toLocaleLowerCase('es').includes(query) ||
+      idea.code.includes(query) ||
+      idea.sector.toLocaleLowerCase('es').includes(query)
   );
   useEffect(() => {
     if (
@@ -332,12 +334,18 @@ export function TeamDecisionFlow({
     if (ownDecision.phaseOneConfirmed) return;
     const active = ownDecision.favorites.includes(ideaId);
     if (!active && ownDecision.favorites.length >= ownDecision.favoriteLimit) return;
+    const favorites = active
+      ? ownDecision.favorites.filter((id) => id !== ideaId)
+      : [...ownDecision.favorites, ideaId];
     updateDecision({
-      favorites: active
-        ? ownDecision.favorites.filter((id) => id !== ideaId)
-        : [...ownDecision.favorites, ideaId],
+      favorites,
       started: true,
     });
+    if (!active && favorites.length === ownDecision.favoriteLimit) {
+      setShowOnlyFavoritesList(true);
+    } else if (active && favorites.length === 0) {
+      setShowOnlyFavoritesList(false);
+    }
   };
   const moveFavorite = (ideaId: string, offset: -1 | 1) => {
     if (ownDecision.phaseOneConfirmed) return;
@@ -628,10 +636,14 @@ export function TeamDecisionFlow({
               aria-label="Cantidad de ideas que quieres conservar"
               onChange={(event) => {
                 const favoriteLimit = Number(event.target.value) as FavoriteLimit;
+                const favorites = ownDecision.favorites.slice(0, favoriteLimit);
                 updateDecision({
                   favoriteLimit,
-                  favorites: ownDecision.favorites.slice(0, favoriteLimit),
+                  favorites,
                 });
+                if (favorites.length > 0 && favorites.length === favoriteLimit) {
+                  setShowOnlyFavoritesList(true);
+                }
               }}
               className="mt-4 w-full accent-[#7C1D30]"
             />
@@ -640,7 +652,7 @@ export function TeamDecisionFlow({
               <span>18 · conservar todas</span>
             </div>
             <p className="mt-2 text-xs leading-5 text-slate-500">
-              Marca las ideas en orden de preferencia. Al reducir el número, se conservan las primeras de tu lista.
+              El deslizador fija la cantidad, no elige las ideas por ti. Marca las propuestas con la estrella y ordénalas; al completar el número verás solo las conservadas.
             </p>
           </fieldset>
 
@@ -657,6 +669,41 @@ export function TeamDecisionFlow({
               </button>
             </div>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-600">
+              {showOnlyFavoritesList
+                ? `Mostrando ${selectedIdeas.length} ideas conservadas`
+                : `Catálogo completo · ${ideas.length} ideas`}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                aria-pressed={!showOnlyFavoritesList}
+                onClick={() => setShowOnlyFavoritesList(false)}
+                className={`min-h-9 rounded-lg px-3 text-xs font-semibold ${
+                  !showOnlyFavoritesList
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                Ver catálogo
+              </button>
+              <button
+                type="button"
+                aria-pressed={showOnlyFavoritesList}
+                disabled={selectedIdeas.length === 0}
+                onClick={() => setShowOnlyFavoritesList(true)}
+                className={`min-h-9 rounded-lg px-3 text-xs font-semibold disabled:opacity-40 ${
+                  showOnlyFavoritesList
+                    ? 'bg-[#7C1D30] text-white'
+                    : 'border border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                Solo conservadas ({selectedIdeas.length}/{ownDecision.favoriteLimit})
+              </button>
+            </div>
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             {filteredIdeas.map((idea) => {
@@ -761,6 +808,13 @@ export function TeamDecisionFlow({
                 </article>
               );
             })}
+            {filteredIdeas.length === 0 && (
+              <p className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-sm text-slate-500 sm:col-span-2">
+                {showOnlyFavoritesList
+                  ? 'No hay ideas conservadas que coincidan con la búsqueda.'
+                  : 'No hay ideas que coincidan con la búsqueda.'}
+              </p>
+            )}
           </div>
 
           <div className="sticky bottom-[4.5rem] z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur xl:bottom-3">
