@@ -1,6 +1,5 @@
 const GMAIL_API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
-const PPTX_MIME =
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const PDF_MIME = 'application/pdf';
 
 async function googleRequest(
   url: string,
@@ -66,7 +65,7 @@ export async function emailPresentation(
     throw new Error('Introduce una dirección de correo válida.');
   }
   const boundary = `tfm-${crypto.randomUUID()}`;
-  const subject = 'Presentación de propuestas de TFM';
+  const subject = 'Presentación PDF de propuestas de TFM';
   const content = new Uint8Array(await blob.arrayBuffer());
   const mime = [
     `To: ${cleanRecipient}`,
@@ -78,10 +77,10 @@ export async function emailPresentation(
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: 8bit',
     '',
-    'Adjunto la presentación de propuestas de TFM generada desde la matriz compartida.',
+    'Adjunto el PDF de propuestas de TFM generado desde la matriz compartida.',
     '',
     `--${boundary}`,
-    `Content-Type: ${PPTX_MIME}; name="${filename}"`,
+    `Content-Type: ${PDF_MIME}; name="${filename}"`,
     'Content-Transfer-Encoding: base64',
     `Content-Disposition: attachment; filename="${filename}"`,
     '',

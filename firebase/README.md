@@ -35,16 +35,14 @@ ajustes de ponderación se comparten entre los tres miembros en tiempo real.
    desplegar.
 8. Para el chat de ideas, añade `GEMINI_API_KEY` como variable de entorno
    privada del proyecto en Vercel.
-9. Para crear y exportar presentaciones, habilita **Google Slides API** y
-   **Google Drive API** en Google Cloud asociado al proyecto. La aplicación
-   solicita permiso al usuario que crea la presentación. Para enviar el archivo
-   por correo, habilita además **Gmail API**; el usuario autoriza ese permiso al
-   pulsar «Crear y enviar». La presentación se adjunta como PowerPoint (`.pptx`)
-   a la dirección que introduzca el usuario; descargarla no requiere Gmail.
+9. La presentación se genera como PDF en el navegador y se puede descargar sin
+   permisos de Google. Para enviarla por correo, habilita **Gmail API** en Google
+   Cloud asociado al proyecto; el usuario autoriza el acceso al pulsar «Enviar
+   PDF por correo». El PDF se adjunta a la dirección introducida.
    Configura también la pantalla de consentimiento OAuth de Google y, si la app
    permanece en modo de pruebas, añade como testers los correos de quienes la
    usarán. La autorización puede mostrar una advertencia de Google mientras la
-   aplicación no esté verificada para esos permisos.
+   aplicación no esté verificada para ese permiso.
 
 Las reglas solo permiten crear el perfil propio si el correo está verificado y
 coincide con la lista de `settings/memberSignup`. Los miembros pueden leer los
@@ -60,10 +58,10 @@ de `firestore.rules` en Firestore → Rules.
 
 El chat de ideas está disponible desde Preselección; las propuestas generadas
 solo pasan al catálogo cuando un miembro pulsa «Revisado: añadir al catálogo».
-El botón **Presentación** crea un Google Slides en Drive, con secciones de
-resumen, pregunta, datos, método, reparto y límites para cada propuesta
-seleccionada. Se puede abrir el original, descargarlo como `.pptx` o enviarlo
-como adjunto a una dirección de correo introducida en el momento del envío.
+El botón **Presentación** genera un PDF visual con secciones de resumen,
+pregunta, datos, método, reparto y límites para cada propuesta seleccionada.
+Se puede descargar localmente o enviarlo como adjunto a una dirección de correo
+introducida en el momento del envío.
 
 Las recomendaciones individuales y de consenso solo consideran votos completos,
 confirmados y no estimados. El consenso maximiza la menor puntuación individual;

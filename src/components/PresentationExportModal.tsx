@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, LoaderCircle, Mail, Presentation, X } from 'lucide-react';
 import type { ScoredIdea } from '../types';
-import { createLocalPresentation } from '../utils/localPresentation';
+import { createLocalPdfPresentation } from '../utils/localPresentation';
 import { downloadPresentation, emailPresentation } from '../utils/presentationDelivery';
 
 interface PresentationExportModalProps {
@@ -56,7 +56,7 @@ export function PresentationExportModal({
     }
     setWorkingAction(action);
     try {
-      const presentation = await createLocalPresentation(selected);
+      const presentation = await createLocalPdfPresentation(selected);
       if (sendToEmail) {
         const accessToken = await onConnectGoogleMail();
         await emailPresentation(
@@ -68,7 +68,7 @@ export function PresentationExportModal({
         onNotify('success', `Presentación enviada a ${email.trim()}.`);
       } else {
         downloadPresentation(presentation.blob, presentation.filename);
-        onNotify('success', 'Presentación descargada como PowerPoint (.pptx).');
+        onNotify('success', 'Presentación descargada en PDF.');
       }
     } catch (error) {
       onNotify(
@@ -98,13 +98,13 @@ export function PresentationExportModal({
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">
               <Presentation className="h-3.5 w-3.5" aria-hidden="true" />
-              Presentación PowerPoint
+              Presentación PDF
             </p>
             <h2 id="presentation-modal-title" className="mt-1 font-display text-lg font-semibold text-slate-950">
               Descargar o enviar propuestas
             </h2>
             <p className="mt-1 text-sm leading-5 text-slate-600">
-              Descarga el PowerPoint directamente en tu dispositivo. Enviar por correo es opcional.
+              Descarga el PDF directamente en tu dispositivo. Enviar por correo es opcional.
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 text-slate-500 hover:bg-slate-100">
@@ -168,7 +168,7 @@ export function PresentationExportModal({
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
             {workingAction === 'download' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-            Descargar PowerPoint
+            Descargar PDF
           </button>
           <button
             type="button"
@@ -177,7 +177,7 @@ export function PresentationExportModal({
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white hover:bg-[#5F1423] disabled:opacity-50"
           >
             {workingAction === 'email' ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Mail className="h-4 w-4" aria-hidden="true" />}
-            Enviar por correo
+            Enviar PDF por correo
           </button>
         </footer>
       </section>
