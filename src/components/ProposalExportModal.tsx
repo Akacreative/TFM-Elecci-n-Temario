@@ -1,52 +1,30 @@
 import { useState } from 'react';
 import { Check, Copy, Download, X } from 'lucide-react';
-import type {
-  DiagnosisResponse,
-  MemberId,
-  ScoredIdea,
-  Weights,
-} from '../types';
-import { downloadTextFile, generateProposalMarkdown } from '../utils/export';
+import { downloadTextFile } from '../utils/export';
 
 interface ProposalExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  ranked: ScoredIdea[];
-  weights: Weights;
-  useZScore: boolean;
-  memberConfirmed: Record<MemberId, boolean>;
-  diagnosis: DiagnosisResponse | null;
+  summary: string;
 }
 
 export function ProposalExportModal({
   isOpen,
   onClose,
-  ranked,
-  weights,
-  useZScore,
-  memberConfirmed,
-  diagnosis,
+  summary,
 }: ProposalExportModalProps) {
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
-  const markdown = generateProposalMarkdown({
-    ranked,
-    weights,
-    useZScore,
-    memberConfirmed,
-    diagnosis,
-  });
-
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(markdown);
+      await navigator.clipboard.writeText(summary);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       const textarea = document.createElement('textarea');
-      textarea.value = markdown;
+      textarea.value = summary;
       textarea.style.position = 'fixed';
       textarea.style.opacity = '0';
       document.body.appendChild(textarea);
@@ -60,9 +38,9 @@ export function ProposalExportModal({
 
   const handleDownload = () => {
     downloadTextFile(
-      'propuesta_tfm_unie_13_enero_2027.md',
-      markdown,
-      'text/markdown;charset=utf-8'
+      'propuesta_tfm_unie_13_enero_2027.txt',
+      summary,
+      'text/plain;charset=utf-8'
     );
   };
 
@@ -106,13 +84,13 @@ export function ProposalExportModal({
 
         <div className="flex-1 overflow-y-auto bg-slate-50 px-4 py-3.5 sm:px-6 sm:py-4">
           <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-slate-800 sm:text-xs">
-            {markdown}
+            {summary}
           </pre>
         </div>
 
         <div className="pb-safe flex flex-col items-stretch gap-3 border-t border-slate-200 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
           <span className="text-xs text-slate-500">
-            Incluye quién ha confirmado, la importancia de cada criterio, las 3 mejores ideas y las fechas clave.
+            Resumen de texto plano para compartir con el tutor o el grupo.
           </span>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
             <button

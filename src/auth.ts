@@ -29,6 +29,8 @@ import {
 } from './firebase';
 import type {
   IdeaItem,
+  DecisionProgress,
+  MemberDecision,
   MemberId,
   MemberPreselection,
   MemberVote,
@@ -48,10 +50,25 @@ export interface SharedWorkspace {
   ideas: IdeaItem[];
   weights: Weights;
   useZScore: boolean;
+  g: number;
+  gUpdatedBy: MemberId | null;
+  gUpdatedAt: string | null;
+  rescuedIdeas: Record<string, MemberId>;
 }
 
 export function createEmptyPreselections(): PreselectionsState {
   return { A: {}, B: {}, C: {} };
+}
+
+export function createEmptyMemberDecision(): MemberDecision {
+  return {
+    started: false,
+    favorites: [],
+    vetoes: {},
+    scores: {},
+    phaseOneConfirmed: false,
+    confirmed: false,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -137,15 +154,113 @@ function decodeSharedWorkspace(value: unknown): SharedWorkspace {
   ) {
     throw new Error('Firestore contiene propuestas o ponderaciones no válidas.');
   }
+  const rawG = value.g;
+  const rawGUpdatedBy = value.gUpdatedBy;
+  const rawGUpdatedAt = value.gUpdatedAt;
+  const rawRescuedIdeas = value.rescuedIdeas;
+  const rescuedIdeas: Record<string, MemberId> = {};
+  if (rawRescuedIdeas !== undefined) {
+    if (!isRecord(rawRescuedIdeas)) {
+      throw new Error('Firestore contiene rescates con formato no válido.');
+    }
+    for (const [ideaId, memberId] of Object.entries(rawRescuedIdeas)) {
+      if (!ideaId || !isMemberId(memberId)) {
+        throw new Error('Firestore contiene un rescate con datos no válidos.');
+      }
+      rescuedIdeas[ideaId] = memberId;
+    }
+  }
   return {
     ideas,
     weights: decodeWeights(value.weights),
     useZScore: value.useZScore,
+    g:
+      typeof rawG === 'number' && Number.isFinite(rawG) && rawG >= 0 && rawG <= 100
+        ? rawG
+        : 50,
+    gUpdatedBy: isMemberId(rawGUpdatedBy) ? rawGUpdatedBy : null,
+    gUpdatedAt: typeof rawGUpdatedAt === 'string' ? rawGUpdatedAt : null,
+    rescuedIdeas,
   };
 }
 
 function isMemberId(value: unknown): value is MemberId {
   return typeof value === 'string' && MEMBER_IDS.some((memberId) => memberId === value);
+}
+
+function decodeDecisionProgress(memberId: MemberId, value: unknown): DecisionProgress {
+  if (!isRecord(value) || value.memberId !== memberId) {
+    throw new Error('Firestore contiene el estado de votación con formato no válido.');
+  }
+  if (
+    typeof value.started !== 'boolean' ||
+    typeof value.phaseOneConfirmed !== 'boolean' ||
+    typeof value.confirmed !== 'boolean'
+  ) {
+    throw new Error('Firestore contiene el estado de votación con datos no válidos.');
+  }
+  return {
+    memberId,
+    started: value.started,
+    phaseOneConfirmed: value.phaseOneConfirmed,
+    confirmed: value.confirmed,
+  };
+}
+
+function decodeFavoriteBallot(value: unknown): {
+  favorites: string[];
+  vetoes: Record<string, string>;
+  phaseOneConfirmed: boolean;
+} {
+  if (!isRecord(value) || !Array.isArray(value.favorites) || !isRecord(value.vetoes)) {
+    throw new Error('Firestore contiene favoritas con formato no válido.');
+  }
+  const favorites = value.favorites;
+  const vetoes: Record<string, string> = {};
+  if (
+    favorites.length > 3 ||
+    favorites.some((ideaId) => typeof ideaId !== 'string' || !ideaId) ||
+    new Set(favorites).size !== favorites.length
+  ) {
+    throw new Error('Firestore contiene una selección de favoritas no válida.');
+  }
+  for (const [ideaId, reason] of Object.entries(value.vetoes)) {
+    if (typeof reason !== 'string' || !reason.trim() || reason.length > 500) {
+      throw new Error('Firestore contiene un motivo de veto no válido.');
+    }
+    vetoes[ideaId] = reason;
+  }
+  if (Object.keys(vetoes).length > 1 || typeof value.phaseOneConfirmed !== 'boolean') {
+    throw new Error('Firestore contiene una votación de fase 1 no válida.');
+  }
+  return { favorites, vetoes, phaseOneConfirmed: value.phaseOneConfirmed };
+}
+
+function decodePersonalScores(
+  value: unknown
+): { scores: MemberDecision['scores']; confirmed: boolean } {
+  if (!isRecord(value) || !isRecord(value.scores) || typeof value.confirmed !== 'boolean') {
+    throw new Error('Firestore contiene puntuaciones personales con formato no válido.');
+  }
+  const scores: MemberDecision['scores'] = {};
+  for (const [ideaId, rawScore] of Object.entries(value.scores)) {
+    if (
+      !ideaId ||
+      !isRecord(rawScore) ||
+      typeof rawScore.interes !== 'number' ||
+      !Number.isInteger(rawScore.interes) ||
+      rawScore.interes < 1 ||
+      rawScore.interes > 5 ||
+      typeof rawScore.confianza !== 'number' ||
+      !Number.isInteger(rawScore.confianza) ||
+      rawScore.confianza < 1 ||
+      rawScore.confianza > 5
+    ) {
+      throw new Error('Firestore contiene una puntuación personal no válida.');
+    }
+    scores[ideaId] = { interes: rawScore.interes, confianza: rawScore.confianza };
+  }
+  return { scores, confirmed: value.confirmed };
 }
 
 export function isPermissionDenied(error: unknown): boolean {
@@ -373,15 +488,173 @@ export async function signOutMember(): Promise<void> {
   await signOut(auth);
 }
 
-export async function loadSharedVotes(): Promise<VotesState> {
-  const snapshot = await getDocs(collection(getFirebaseFirestore(), 'memberVotes'));
-  const votes: VotesState = {};
-  for (const document of snapshot.docs) {
-    const decoded = decodeVote(document.data());
-    votes[decoded.ideaId] ??= {} as Record<MemberId, MemberVote>;
-    votes[decoded.ideaId][decoded.memberId] = decoded.vote;
+export async function loadOwnTeamDecision(memberId: MemberId): Promise<MemberDecision> {
+  const db = getFirebaseFirestore();
+  const [favoritesSnapshot, scoresSnapshot, progressSnapshot] = await Promise.all([
+    getDoc(doc(db, 'teamFavorites', memberId)),
+    getDoc(doc(db, 'teamScores', memberId)),
+    getDoc(doc(db, 'decisionProgress', memberId)),
+  ]);
+  const decision = createEmptyMemberDecision();
+  if (favoritesSnapshot.exists()) {
+    Object.assign(decision, decodeFavoriteBallot(favoritesSnapshot.data()));
   }
-  return votes;
+  if (scoresSnapshot.exists()) {
+    const personalScores = decodePersonalScores(scoresSnapshot.data());
+    decision.scores = personalScores.scores;
+    decision.confirmed = personalScores.confirmed;
+  }
+  if (progressSnapshot.exists()) {
+    const progress = decodeDecisionProgress(memberId, progressSnapshot.data());
+    decision.started = progress.started;
+    decision.phaseOneConfirmed = progress.phaseOneConfirmed;
+    decision.confirmed = progress.confirmed;
+  }
+  return decision;
+}
+
+export async function loadTeamFavoriteBallots(): Promise<
+  Record<MemberId, { favorites: string[]; vetoes: Record<string, string> }>
+> {
+  const db = getFirebaseFirestore();
+  const ballots = {} as Record<
+    MemberId,
+    { favorites: string[]; vetoes: Record<string, string> }
+  >;
+  for (const memberId of MEMBER_IDS) {
+    const snapshot = await getDoc(doc(db, 'teamFavorites', memberId));
+    const ballot = snapshot.exists()
+      ? decodeFavoriteBallot(snapshot.data())
+      : { favorites: [], vetoes: {}, phaseOneConfirmed: false };
+    ballots[memberId] = { favorites: ballot.favorites, vetoes: ballot.vetoes };
+  }
+  return ballots;
+}
+
+export async function loadRevealedTeamScores(): Promise<
+  Record<MemberId, MemberDecision['scores']>
+> {
+  const db = getFirebaseFirestore();
+  const revealed = {} as Record<MemberId, MemberDecision['scores']>;
+  for (const memberId of MEMBER_IDS) {
+    const snapshot = await getDoc(doc(db, 'teamScores', memberId));
+    revealed[memberId] = snapshot.exists()
+      ? decodePersonalScores(snapshot.data()).scores
+      : {};
+  }
+  return revealed;
+}
+
+export function subscribeToDecisionProgress(
+  onProgress: (progress: Record<MemberId, DecisionProgress>) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(getFirebaseFirestore(), 'decisionProgress'),
+    (snapshot) => {
+      const progress = {} as Record<MemberId, DecisionProgress>;
+      for (const memberId of MEMBER_IDS) {
+        progress[memberId] = {
+          memberId,
+          started: false,
+          phaseOneConfirmed: false,
+          confirmed: false,
+        };
+      }
+      for (const document of snapshot.docs) {
+        if (!isMemberId(document.id)) {
+          throw new Error('Firestore contiene un perfil de progreso no reconocido.');
+        }
+        progress[document.id] = decodeDecisionProgress(
+          document.id,
+          document.data()
+        );
+      }
+      onProgress(progress);
+    },
+    onError
+  );
+}
+
+export async function loadDecisionProgress(): Promise<
+  Record<MemberId, DecisionProgress>
+> {
+  const snapshot = await getDocs(
+    collection(getFirebaseFirestore(), 'decisionProgress')
+  );
+  const progress = {} as Record<MemberId, DecisionProgress>;
+  for (const memberId of MEMBER_IDS) {
+    progress[memberId] = {
+      memberId,
+      started: false,
+      phaseOneConfirmed: false,
+      confirmed: false,
+    };
+  }
+  for (const document of snapshot.docs) {
+    if (!isMemberId(document.id)) {
+      throw new Error('Firestore contiene un perfil de progreso no reconocido.');
+    }
+    progress[document.id] = decodeDecisionProgress(
+      document.id,
+      document.data()
+    );
+  }
+  return progress;
+}
+
+export async function saveMemberDecision(
+  session: MemberSession,
+  decision: MemberDecision,
+  ideaIds: string[]
+): Promise<void> {
+  if (
+    decision.favorites.length > 3 ||
+    (decision.phaseOneConfirmed && decision.favorites.length !== 3) ||
+    new Set(decision.favorites).size !== decision.favorites.length ||
+    decision.favorites.some((ideaId) => !ideaIds.includes(ideaId)) ||
+    Object.keys(decision.vetoes).length > 1 ||
+    Object.entries(decision.vetoes).some(
+      ([ideaId, reason]) =>
+        !ideaIds.includes(ideaId) || !reason.trim() || reason.length > 500
+    ) ||
+    Object.entries(decision.scores).some(
+      ([ideaId, score]) =>
+        !ideaIds.includes(ideaId) ||
+        !Number.isInteger(score.interes) ||
+        score.interes < 1 ||
+        score.interes > 5 ||
+        !Number.isInteger(score.confianza) ||
+        score.confianza < 1 ||
+        score.confianza > 5
+    )
+  ) {
+    throw new Error('No se guardó la votación porque contiene valores no válidos.');
+  }
+  const db = getFirebaseFirestore();
+  const batch = writeBatch(db);
+  const memberId = session.memberId;
+  batch.set(doc(db, 'teamFavorites', memberId), {
+    memberId,
+    favorites: decision.favorites,
+    vetoes: decision.vetoes,
+    phaseOneConfirmed: decision.phaseOneConfirmed,
+    updatedAt: Timestamp.now(),
+  });
+  batch.set(doc(db, 'teamScores', memberId), {
+    memberId,
+    scores: decision.scores,
+    confirmed: decision.confirmed,
+    updatedAt: Timestamp.now(),
+  });
+  batch.set(doc(db, 'decisionProgress', memberId), {
+    memberId,
+    started: decision.started,
+    phaseOneConfirmed: decision.phaseOneConfirmed,
+    confirmed: decision.confirmed,
+    updatedAt: Timestamp.now(),
+  });
+  await batch.commit();
 }
 
 function decodePreselection(value: unknown): {

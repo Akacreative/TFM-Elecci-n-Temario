@@ -1,72 +1,48 @@
-# Firebase Auth y espacio compartido
+# Firebase: autenticación y espacio del equipo
 
-La app permite que cada miembro se registre desde la página con correo y
-contraseña. Firebase envía un correo de verificación; el perfil se asigna
-automáticamente según el correo autorizado. No hay que crear cuentas en Firebase
-Console ni enviar invitaciones. Los votos, las propuestas del catálogo y los
-ajustes de ponderación se comparten entre los tres miembros en tiempo real.
+La app usa Firebase Authentication y Cloud Firestore para los tres miembros.
+Las propuestas, favoritas, vetos, puntuaciones, progreso y el peso compartido
+`g` se guardan en Firestore; no se usa `localStorage` para el estado del equipo.
 
-## Preparar Firebase
+## Configuración
 
 1. Crea un proyecto en [Firebase Console](https://console.firebase.google.com/).
-2. En **Authentication → Sign-in method**, habilita **Email/Password**. Si
-   también quieres que entren con Google, habilita el proveedor **Google** y
-   selecciona el correo de asistencia del proyecto.
+2. En **Authentication → Sign-in method**, habilita **Email/Password**. Google
+   es opcional; si se habilita, configura también los dominios autorizados.
 3. Crea una base de datos de **Cloud Firestore**.
-4. En **Firestore → Rules**, publica el contenido de [`../firestore.rules`](../firestore.rules).
-5. En **Firestore → Data**, crea el documento `settings/memberSignup`:
-   - Colección: `settings`
-   - ID del documento: `memberSignup`
-   - Añade estos campos, todos de tipo **string**, con las direcciones en
-     minúsculas:
-     - `aimaneEmail`: correo de Aimane
-     - `stalinEmail`: correo de Stalin
-     - `joseEmail`: correo de José
-
-   No crees usuarios ni documentos `memberProfiles`: se crean/asignan cuando cada
-   persona se registra con su correo autorizado, verifica el mensaje recibido y
-   vuelve a iniciar sesión.
-6. Registra una aplicación web en la configuración del proyecto y copia
-   `apiKey`, `authDomain`, `projectId` y `appId`. Configúralos como
+4. Publica el contenido de [`../firestore.rules`](../firestore.rules) en
+   **Firestore → Rules**.
+5. Crea `settings/memberSignup` en Firestore, con los campos string
+   `aimaneEmail`, `stalinEmail` y `joseEmail`, con direcciones autorizadas en
+   minúsculas.
+6. Registra una aplicación web en Firebase. Configura
    `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`,
    `VITE_FIREBASE_PROJECT_ID` y `VITE_FIREBASE_APP_ID` en Vercel.
-7. En **Authentication → Settings → Authorized domains**, añade el dominio de
-   Vercel de la aplicación. Después de configurar las variables, vuelve a
-   desplegar.
-8. Para el chat de ideas, añade `GEMINI_API_KEY` como variable de entorno
-   privada del proyecto en Vercel.
-9. La presentación se genera como PDF en el navegador y se puede descargar sin
-   permisos de Google. Para enviarla por correo, habilita **Gmail API** en Google
-   Cloud asociado al proyecto; el usuario autoriza el acceso al pulsar «Enviar
-   PDF por correo». El PDF se adjunta a la dirección introducida.
-   Configura también la pantalla de consentimiento OAuth de Google y, si la app
-   permanece en modo de pruebas, añade como testers los correos de quienes la
-   usarán. La autorización puede mostrar una advertencia de Google mientras la
-   aplicación no esté verificada para ese permiso.
+7. Añade el dominio de Vercel en **Authentication → Settings → Authorized
+   domains** y vuelve a desplegar la aplicación.
+8. Para el chat de ideas, configura `GEMINI_API_KEY` como variable privada de
+   entorno en Vercel.
 
-Las reglas solo permiten crear el perfil propio si el correo está verificado y
-coincide con la lista de `settings/memberSignup`. Los miembros pueden leer los
-votos del equipo y escribir únicamente los del perfil que les corresponde.
-Los cambios de votos, propuestas, pesos y ajuste z-score se sincronizan en tiempo
-real. El documento `sharedWorkspace/current` se crea automáticamente al entrar
-el primer miembro autorizado; no hace falta crearlo manualmente.
+Cada miembro debe registrarse con el correo autorizado, verificarlo y volver a
+iniciar sesión. El perfil propio se asigna a partir del correo verificado.
+Firestore crea el espacio compartido al entrar el primer miembro autorizado.
 
-La pestaña **Preselección** guarda en tiempo real el estado de cada miembro
-(`Me atrae`, `Neutral`, `Descartada` y hasta dos favoritas); no altera el ranking
-MCDA. Para el chatbot y las preselecciones hay que publicar las reglas vigentes
-de `firestore.rules` en Firestore → Rules.
+## Privacidad de la decisión
 
-El chat de ideas está disponible desde Preselección; las propuestas generadas
-solo pasan al catálogo cuando un miembro pulsa «Revisado: añadir al catálogo».
-El botón **Presentación** genera un PDF visual con secciones de resumen,
-pregunta, datos, método, reparto y límites para cada propuesta seleccionada.
-Se puede descargar localmente o enviarlo como adjunto a una dirección de correo
-introducida en el momento del envío.
+Las reglas solo permiten leer y escribir el documento de favoritas y
+puntuaciones propio mientras la fase correspondiente siga abierta. Las
+favoritas se habilitan para calcular el corte cuando los tres han confirmado
+la fase 1; las puntuaciones individuales solo se leen tras las tres
+confirmaciones finales. El progreso compartido muestra únicamente pendiente,
+votando o confirmado.
 
-Las recomendaciones individuales y de consenso solo consideran votos completos,
-confirmados y no estimados. El consenso maximiza la menor puntuación individual;
-desempata por media y ranking MCDA. Las propuestas añadidas por el equipo también
-se incluyen en la comparación una vez que tienen votos válidos.
+Si cambias las reglas, vuelve a publicarlas en Firebase. No publiques claves
+de cuenta de servicio ni credenciales privadas en el frontend.
 
-La API key web de Firebase es pública; no uses una clave de cuenta de servicio
-en el frontend.
+## Uso de la app
+
+La decisión se realiza en dos fases: cada persona marca exactamente tres
+favoritas y puede añadir un veto con motivo; después puntúa Interés y Confianza
+para cada propuesta del corte. Las propuestas fuera de ronda permanecen en el
+catálogo y se pueden rescatar. Al confirmar los tres miembros, se muestra el
+resultado y se puede copiar un resumen de texto plano para el tutor.

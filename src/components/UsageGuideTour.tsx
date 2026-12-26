@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  BarChart3,
   BookOpen,
   CheckSquare,
   CircleHelp,
   ClipboardList,
   MessageSquareText,
-  Presentation,
   Sparkles,
-  Star,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -33,25 +30,18 @@ const GUIDE_STEPS: GuideStep[] = [
     Icon: Sparkles,
   },
   {
-    title: 'Dashboard: resultados y consenso',
+    title: 'Tu turno: votación en dos fases',
     description:
-      'Aquí ves el estado de las votaciones, los porcentajes, las propuestas mejor valoradas, las diferencias entre Aimane, Stalin y José, y la recomendación del equipo.',
-    note: 'Pulsa una propuesta para consultar cómo se calculó su puntuación.',
-    Icon: BarChart3,
-  },
-  {
-    title: 'Preselección: expresa qué te interesa',
-    description:
-      'Marca las ideas que te atraen, tus favoritas o las que descartarías. Sirve para orientar la conversación antes de puntuar, pero no modifica el ranking de votos.',
-    note: 'Las preferencias se comparten y puedes cambiarlas más adelante.',
-    Icon: Star,
-  },
-  {
-    title: 'Votación: puntúa y confirma',
-    description:
-      'Valora cada propuesta del 1 al 5 según los criterios indicados. Si das una nota extrema o marcas un veto, explica el motivo y confirma tu votación cuando la hayas revisado.',
-    note: 'Cada persona vota con su propia cuenta; los votos de los demás no se pueden editar.',
+      'Primero marca exactamente 3 favoritas y, si hace falta, un veto con motivo. Después puntúa Interés y Confianza del 1 al 5 en las propuestas que pasen el corte.',
+    note: 'Las puntuaciones individuales permanecen ocultas hasta que confirmen las tres personas.',
     Icon: CheckSquare,
+  },
+  {
+    title: 'Resultado compartido',
+    description:
+      'Al confirmar las tres personas, se revela un único resultado ordenado, con una propuesta por familia de datos en el Top 3.',
+    note: '«Copiar resumen para el tutor» prepara texto plano; «Resumen 13 ene» muestra el resumen de la decisión.',
+    Icon: ClipboardList,
   },
   {
     title: 'Catálogo: consulta las propuestas',
@@ -66,13 +56,6 @@ const GUIDE_STEPS: GuideStep[] = [
       'El chat general ayuda a comparar temas y el chat de cada propuesta permite profundizar en sus datos, alcance, riesgos y posibles preguntas del tribunal.',
     note: 'La IA solo prepara un borrador si se lo pides expresamente; tú decides si lo añades al catálogo.',
     Icon: MessageSquareText,
-  },
-  {
-    title: 'Presentación y resumen',
-    description:
-      'Usa «Presentación» para preparar, descargar o enviar las ideas. «Resumen 13 ene» reúne la recomendación y el estado de la decisión para compartirlo.',
-    note: 'Revisa el contenido antes de enviarlo por correo o utilizarlo fuera de la aplicación.',
-    Icon: Presentation,
   },
   {
     title: 'Guía UNIE y ayuda',

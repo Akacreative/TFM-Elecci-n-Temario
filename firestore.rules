@@ -13,6 +13,26 @@ service cloud.firestore {
       return request.auth != null && exists(profilePath());
     }
 
+    function currentMemberId() {
+      return get(profilePath()).data.memberId;
+    }
+
+    function progressPath(memberId) {
+      return /databases/$(database)/documents/decisionProgress/$(memberId);
+    }
+
+    function allPhaseOneConfirmed() {
+      return get(progressPath('A')).data.phaseOneConfirmed == true &&
+        get(progressPath('B')).data.phaseOneConfirmed == true &&
+        get(progressPath('C')).data.phaseOneConfirmed == true;
+    }
+
+    function allVotesConfirmed() {
+      return get(progressPath('A')).data.confirmed == true &&
+        get(progressPath('B')).data.confirmed == true &&
+        get(progressPath('C')).data.confirmed == true;
+    }
+
     function configuredMemberId(email) {
       let signupConfig = get(signupConfigPath()).data;
       return email == signupConfig.aimaneEmail ? 'A' :
@@ -78,12 +98,73 @@ service cloud.firestore {
 
     function validSharedWorkspace() {
       let data = request.resource.data;
-      return data.keys().hasOnly(['ideas', 'weights', 'useZScore']) &&
+      return data.keys().hasOnly([
+          'ideas', 'weights', 'useZScore', 'g', 'gUpdatedBy', 'gUpdatedAt',
+          'rescuedIdeas'
+        ]) &&
         data.keys().hasAll(['ideas', 'weights', 'useZScore']) &&
         data.ideas is list &&
         data.ideas.size() <= 100 &&
         validSharedWeights(data.weights) &&
-        data.useZScore is bool;
+        data.useZScore is bool &&
+        (!('g' in data) || (data.g is number && data.g >= 0 && data.g <= 100)) &&
+        (!('gUpdatedBy' in data) || data.gUpdatedBy == null ||
+          data.gUpdatedBy == currentMemberId()) &&
+        (!('gUpdatedAt' in data) || data.gUpdatedAt == null ||
+          data.gUpdatedAt is string) &&
+        (!('rescuedIdeas' in data) || data.rescuedIdeas is map);
+    }
+
+    function validTeamFavorites(memberId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'memberId', 'favorites', 'vetoes', 'phaseOneConfirmed', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'memberId', 'favorites', 'vetoes', 'phaseOneConfirmed', 'updatedAt'
+        ]) &&
+        data.memberId == memberId &&
+        memberId == currentMemberId() &&
+        data.favorites is list &&
+        data.favorites.size() <= 3 &&
+        (!data.phaseOneConfirmed || data.favorites.size() == 3) &&
+        data.vetoes is map &&
+        data.vetoes.size() <= 1 &&
+        !data.favorites.hasAny(data.vetoes.keys()) &&
+        data.phaseOneConfirmed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function validTeamScores(memberId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'memberId', 'scores', 'confirmed', 'updatedAt'
+        ]) &&
+        data.keys().hasAll(['memberId', 'scores', 'confirmed', 'updatedAt']) &&
+        data.memberId == memberId &&
+        memberId == currentMemberId() &&
+        data.scores is map &&
+        data.scores.size() <= 100 &&
+        data.confirmed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function validDecisionProgress(memberId) {
+      let data = request.resource.data;
+      let favoritePath = /databases/$(database)/documents/teamFavorites/$(memberId);
+      let scorePath = /databases/$(database)/documents/teamScores/$(memberId);
+      return data.keys().hasOnly([
+          'memberId', 'started', 'phaseOneConfirmed', 'confirmed', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'memberId', 'started', 'phaseOneConfirmed', 'confirmed', 'updatedAt'
+        ]) &&
+        data.memberId == memberId &&
+        memberId == currentMemberId() &&
+        data.started is bool &&
+        data.phaseOneConfirmed == getAfter(favoritePath).data.phaseOneConfirmed &&
+        data.confirmed == getAfter(scorePath).data.confirmed &&
+        data.updatedAt is timestamp;
     }
 
     function validPreselection(documentId) {
@@ -118,10 +199,7 @@ service cloud.firestore {
     }
 
     match /memberVotes/{documentId} {
-      allow read: if isTeamMember();
-      allow create, update: if isTeamMember() && validVote(documentId);
-      allow delete: if isTeamMember() &&
-        resource.data.memberId == get(profilePath()).data.memberId;
+      allow read, write: if false;
     }
 
     match /sharedWorkspace/{workspaceId} {
@@ -132,11 +210,30 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
-    match /memberPreselections/{documentId} {
+    match /teamFavorites/{memberId} {
+      allow get: if isTeamMember() &&
+        (memberId == currentMemberId() || allPhaseOneConfirmed());
+      allow list: if isTeamMember() && allPhaseOneConfirmed();
+      allow create, update: if isTeamMember() && validTeamFavorites(memberId);
+      allow delete: if false;
+    }
+
+    match /teamScores/{memberId} {
+      allow get: if isTeamMember() &&
+        (memberId == currentMemberId() || allVotesConfirmed());
+      allow list: if isTeamMember() && allVotesConfirmed();
+      allow create, update: if isTeamMember() && validTeamScores(memberId);
+      allow delete: if false;
+    }
+
+    match /decisionProgress/{memberId} {
       allow read: if isTeamMember();
-      allow create, update: if isTeamMember() && validPreselection(documentId);
-      allow delete: if isTeamMember() &&
-        resource.data.memberId == get(profilePath()).data.memberId;
+      allow create, update: if isTeamMember() && validDecisionProgress(memberId);
+      allow delete: if false;
+    }
+
+    match /memberPreselections/{documentId} {
+      allow read, write: if false;
     }
   }
 }

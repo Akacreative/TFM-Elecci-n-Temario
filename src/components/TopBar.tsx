@@ -1,15 +1,15 @@
-import { BarChart3, BookOpen, CheckSquare, CircleHelp, FileText, FolderKanban, LogOut, Presentation, Star } from 'lucide-react';
+import { BarChart3, BookOpen, CircleHelp, ClipboardCopy, FileText, FolderKanban, LogOut } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-export type NavTab = 'resumen' | 'preseleccion' | 'votacion' | 'catalogo' | 'guia';
+export type NavTab = 'turno' | 'catalogo' | 'guia';
 
 interface TopBarProps {
   activeTab: NavTab;
   onChangeTab: (tab: NavTab) => void;
   onOpenProposalModal: () => void;
-  onOpenPresentationModal: () => void;
+  onCopyTutorSummary: () => void;
+  onExportOwnVotes: () => void;
   onOpenUsageGuide: () => void;
-  pendingCount: number;
   userName: string;
   onLogout: () => void;
 }
@@ -20,9 +20,7 @@ const NAV_ITEMS: Array<{
   mobileLabel: string;
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }> = [
-  { id: 'resumen', label: 'Dashboard', mobileLabel: 'Dashboard', icon: BarChart3 },
-  { id: 'preseleccion', label: 'Preselección', mobileLabel: 'Elegir', icon: Star },
-  { id: 'votacion', label: 'Votación', mobileLabel: 'Votación', icon: CheckSquare },
+  { id: 'turno', label: 'Tu turno', mobileLabel: 'Tu turno', icon: BarChart3 },
   { id: 'catalogo', label: 'Catálogo', mobileLabel: 'Catálogo', icon: FolderKanban },
   { id: 'guia', label: 'Guía UNIE', mobileLabel: 'Guía', icon: BookOpen },
 ];
@@ -31,9 +29,9 @@ export function TopBar({
   activeTab,
   onChangeTab,
   onOpenProposalModal,
-  onOpenPresentationModal,
+  onCopyTutorSummary,
+  onExportOwnVotes,
   onOpenUsageGuide,
-  pendingCount,
   userName,
   onLogout,
 }: TopBarProps) {
@@ -43,8 +41,8 @@ export function TopBar({
         <div className="mx-auto flex h-[64px] max-w-[1600px] items-center justify-between gap-3 px-3 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
           <button
             type="button"
-            onClick={() => onChangeTab('resumen')}
-            aria-label="Matriz TFM UNIE: ir al dashboard"
+            onClick={() => onChangeTab('turno')}
+            aria-label="Matriz TFM UNIE: ir a tu turno"
             className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/40"
           >
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8B2945] to-[#5F1423] text-white shadow-[0_6px_14px_-8px_rgba(95,20,35,0.8)]">
@@ -81,14 +79,6 @@ export function TopBar({
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
                   {item.label}
-                  {item.id === 'votacion' && pendingCount > 0 && (
-                    <span
-                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 font-mono text-[10px] font-semibold text-amber-800 tabular-nums"
-                      title={`${pendingCount} ${pendingCount === 1 ? 'miembro falta' : 'miembros faltan'} por confirmar sus votos`}
-                    >
-                      {pendingCount}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -106,12 +96,22 @@ export function TopBar({
             </button>
             <button
               type="button"
-              onClick={onOpenPresentationModal}
-              title="Crear, descargar o enviar una presentación de propuestas"
+              onClick={onExportOwnVotes}
+              title="Exportar solo tus propias elecciones y puntuaciones"
               className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D30]/50 sm:px-3"
             >
-              <Presentation className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden 2xl:inline">Presentación</span>
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden 2xl:inline">Mis votos</span>
+            </button>
+            <button
+              type="button"
+              onClick={onCopyTutorSummary}
+              title="Copiar un resumen en texto plano para el tutor"
+              className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 sm:px-3"
+            >
+              <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden 2xl:inline">Copiar resumen para el tutor</span>
+              <span className="hidden sm:inline 2xl:hidden">Copiar resumen</span>
             </button>
             <button
               type="button"
@@ -147,7 +147,7 @@ export function TopBar({
 
       <nav
         aria-label="Navegación móvil"
-        className="pb-safe fixed right-3 bottom-2 left-3 z-30 mx-auto grid max-w-[720px] grid-cols-5 rounded-2xl border border-slate-200/90 bg-white/95 px-1.5 pt-1.5 shadow-[0_16px_40px_-18px_rgba(15,23,42,0.28)] backdrop-blur-xl xl:hidden"
+        className="pb-safe fixed right-3 bottom-2 left-3 z-30 mx-auto grid max-w-[480px] grid-cols-3 rounded-2xl border border-slate-200/90 bg-white/95 px-1.5 pt-1.5 shadow-[0_16px_40px_-18px_rgba(15,23,42,0.28)] backdrop-blur-xl xl:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -170,14 +170,6 @@ export function TopBar({
               )}
               <span className="relative inline-flex">
                 <Icon className="h-[19px] w-[19px]" aria-hidden={true} />
-                {item.id === 'votacion' && pendingCount > 0 && (
-                  <span
-                    className="absolute -top-1.5 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-700 px-1 font-mono text-[10px] leading-none font-semibold text-white tabular-nums"
-                    aria-label={`${pendingCount} pendientes`}
-                  >
-                    {pendingCount}
-                  </span>
-                )}
               </span>
               <span className="text-[11px] leading-tight font-medium">
                 {item.mobileLabel}

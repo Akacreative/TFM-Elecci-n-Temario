@@ -7,6 +7,34 @@ export type CriterionKey =
   | 'defensa'
   | 'tiempo';
 
+export type DecisionScoreKey = 'interes' | 'confianza';
+
+export interface ObjectiveEvidence {
+  datos: number;
+  metodo: number;
+  impacto: number;
+  viabilidad: number;
+  alcance: number;
+  originalidad: number;
+  externa: number | null;
+}
+
+export interface MemberDecision {
+  started: boolean;
+  favorites: string[];
+  vetoes: Record<string, string>;
+  scores: Record<string, { interes: number; confianza: number }>;
+  phaseOneConfirmed: boolean;
+  confirmed: boolean;
+}
+
+export interface DecisionProgress {
+  memberId: MemberId;
+  started: boolean;
+  phaseOneConfirmed: boolean;
+  confirmed: boolean;
+}
+
 export type DataRiskLevel = 'verde' | 'ambar' | 'rojo';
 
 export type VetoType = 'ninguno' | 'riesgo_datos' | 'poco_atractivo';

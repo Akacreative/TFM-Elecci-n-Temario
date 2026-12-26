@@ -83,8 +83,8 @@ export function LoginScreen({
           <div className="relative grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur">
               <BarChart3 className="h-5 w-5 text-rose-100" aria-hidden="true" />
-              <p className="mt-3 text-sm font-semibold">Votación transparente</p>
-              <p className="mt-1 text-xs leading-5 text-white/70">Puntuaciones y consenso en un mismo sitio.</p>
+              <p className="mt-3 text-sm font-semibold">Votación privada</p>
+              <p className="mt-1 text-xs leading-5 text-white/70">Las notas se revelan cuando confirma el equipo.</p>
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur">
               <UsersRound className="h-5 w-5 text-rose-100" aria-hidden="true" />
@@ -129,7 +129,6 @@ export function LoginScreen({
             id="login-email"
             type="email"
             autoComplete="username"
-            autoFocus={mode === 'login'}
             required
             value={email}
             onChange={(event) => {

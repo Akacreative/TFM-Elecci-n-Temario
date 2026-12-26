@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Edit3, MessageSquareText, Plus, Search, Trash2, X, AlertTriangle } from 'lucide-react';
+import { INITIAL_IDEAS } from '../data/initialData';
 import type { DataRiskLevel, IdeaItem } from '../types';
 import { IdeaDossierPanel } from './IdeaDossierPanel';
 import { RiskIndicator } from './RiskIndicator';
@@ -123,6 +124,9 @@ export function CatalogManager({
   const [formError, setFormError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const editingIdentityLocked = Boolean(
+    editing && INITIAL_IDEAS.some((idea) => idea.id === editing.form.id)
+  );
 
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -176,8 +180,13 @@ export function CatalogManager({
       .filter(Boolean);
     const saved: IdeaItem = {
       id: f.id,
-      code: f.code.trim() || String(ideas.length + 1).padStart(2, '0'),
-      title: f.title.trim(),
+      code:
+        INITIAL_IDEAS.find((idea) => idea.id === f.id)?.code ??
+        f.code.trim() ??
+        String(ideas.length + 1).padStart(2, '0'),
+      title:
+        INITIAL_IDEAS.find((idea) => idea.id === f.id)?.title ??
+        f.title.trim(),
       academicTitle: f.academicTitle.trim() || f.title.trim(),
       sector: f.sector.trim(),
       origin: f.origin,
@@ -221,7 +230,7 @@ export function CatalogManager({
             Catálogo de ideas de TFM
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
-            Todas las propuestas reunidas (14 de la comparativa y 5 extra del PDF de 10 ideas). Puedes editar sus datos, cambiar la dificultad de acceso o añadir nuevas ideas del equipo.
+            Las 18 propuestas originales se mantienen en el catálogo. Puedes editar sus fichas o añadir nuevas ideas sin renumerar ni renombrar las existentes.
           </p>
         </div>
         <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
@@ -261,17 +270,28 @@ export function CatalogManager({
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-          <select
-            aria-label="Filtrar por origen"
-            value={originFilter}
-            onChange={(e) => setOriginFilter(e.target.value as 'all' | IdeaItem['origin'])}
-            className="min-h-[44px] w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base font-medium text-slate-700 focus:border-[#7C1D30] focus:outline-none sm:min-h-0 sm:w-auto sm:text-xs"
-          >
-            <option value="all">Origen: Todos</option>
-            <option value="comparativa_14">Comparativa 14</option>
-            <option value="pdf_10_ideas">PDF 10 ideas (extra)</option>
-            <option value="propuesta_equipo">Añadidas por el equipo</option>
-          </select>
+          <div className="flex flex-wrap gap-1.5" aria-label="Filtrar por origen">
+            {[
+              { value: 'all', label: 'Todos' },
+              { value: 'comparativa_14', label: 'Comparativa 14' },
+              { value: 'pdf_10_ideas', label: 'PDF 10 ideas' },
+              { value: 'propuesta_equipo', label: 'Del equipo' },
+            ].map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={originFilter === option.value}
+                onClick={() => setOriginFilter(option.value as 'all' | IdeaItem['origin'])}
+                className={`min-h-10 rounded-full px-3 text-xs font-semibold ${
+                  originFilter === option.value
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
 
           <select
             aria-label="Filtrar por facilidad de datos"
@@ -611,10 +631,11 @@ export function CatalogManager({
                   <input
                     type="text"
                     value={editing.form.title}
+                    disabled={editingIdentityLocked}
                     onChange={(e) =>
                       setEditing({ ...editing, form: { ...editing.form, title: e.target.value } })
                     }
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-base focus:border-[#7C1D30] focus:outline-none sm:text-sm"
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-base focus:border-[#7C1D30] focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 sm:text-sm"
                     placeholder="Ej. Optimización de merma y stock en cafetería urbana"
                   />
                 </label>
@@ -623,10 +644,11 @@ export function CatalogManager({
                   <input
                     type="text"
                     value={editing.form.code}
+                    disabled={editingIdentityLocked}
                     onChange={(e) =>
                       setEditing({ ...editing, form: { ...editing.form, code: e.target.value } })
                     }
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-base focus:border-[#7C1D30] focus:outline-none sm:text-sm"
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-base focus:border-[#7C1D30] focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 sm:text-sm"
                   />
                 </label>
               </div>
