@@ -1066,6 +1066,11 @@ export default function App() {
     return { answer: data.answer, ideaDraft: data.ideaDraft ?? null };
   };
 
+  const handleOpenChat = (ideaId: string | null) => {
+    setChatIdeaId(ideaId);
+    setIsChatOpen(true);
+  };
+
   const handleDeleteIdea = (id: string) => {
     const target = ideas.find((i) => i.id === id);
     setIdeas((prev) => prev.filter((item) => item.id !== id));
@@ -1416,10 +1421,7 @@ export default function App() {
               activeVoter={authenticatedUser.memberId}
               onUpdate={handleUpdatePreselection}
               onOpenDetail={(id) => setSelectedIdeaId(id)}
-              onOpenChat={(ideaId) => {
-                setChatIdeaId(ideaId);
-                setIsChatOpen(true);
-              }}
+              onOpenChat={handleOpenChat}
             />
           )
         )}
@@ -1469,6 +1471,7 @@ export default function App() {
             onSaveIdea={handleSaveIdea}
             onDeleteIdea={handleDeleteIdea}
             onOpenDetail={(id) => setSelectedIdeaId(id)}
+            onOpenChat={handleOpenChat}
           />
         )}
 

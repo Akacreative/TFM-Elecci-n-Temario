@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Edit3, Plus, Search, Trash2, X, AlertTriangle } from 'lucide-react';
+import { ChevronDown, ChevronUp, Edit3, MessageSquareText, Plus, Search, Trash2, X, AlertTriangle } from 'lucide-react';
 import type { DataRiskLevel, IdeaItem } from '../types';
 import { IdeaDossierPanel } from './IdeaDossierPanel';
 import { RiskIndicator } from './RiskIndicator';
@@ -9,6 +9,7 @@ interface CatalogManagerProps {
   onSaveIdea: (idea: IdeaItem, isNew: boolean) => void;
   onDeleteIdea: (id: string) => void;
   onOpenDetail: (id: string) => void;
+  onOpenChat: (ideaId: string | null) => void;
 }
 
 type FormState = {
@@ -113,6 +114,7 @@ export function CatalogManager({
   onSaveIdea,
   onDeleteIdea,
   onOpenDetail,
+  onOpenChat,
 }: CatalogManagerProps) {
   const [search, setSearch] = useState('');
   const [originFilter, setOriginFilter] = useState<'all' | IdeaItem['origin']>('all');
@@ -222,14 +224,24 @@ export function CatalogManager({
             Todas las propuestas reunidas (14 de la comparativa y 5 extra del PDF de 10 ideas). Puedes editar sus datos, cambiar la dificultad de acceso o añadir nuevas ideas del equipo.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5F1423] sm:min-h-0 sm:w-auto"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Añadir propuesta</span>
-        </button>
+        <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+          <button
+            type="button"
+            onClick={() => onOpenChat(null)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:min-h-0"
+          >
+            <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+            Chat general
+          </button>
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-[#7C1D30] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5F1423] sm:min-h-0"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Añadir propuesta</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -337,6 +349,14 @@ export function CatalogManager({
                   )}
 
                   <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenChat(idea.id)}
+                      className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-md border border-[#7C1D30]/25 bg-[#FAF2F4] px-3 py-1.5 text-xs font-medium text-[#7C1D30]"
+                    >
+                      <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                      Preguntar a la IA
+                    </button>
                     <button
                       type="button"
                       onClick={() => toggleExpanded(idea.id)}
@@ -448,7 +468,7 @@ export function CatalogManager({
                               <span>{idea.sharedDatasetGroup}</span>
                             </p>
                           )}
-                          <div className="mt-2">
+                          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                             <button
                               type="button"
                               onClick={() => toggleExpanded(idea.id)}
@@ -466,6 +486,14 @@ export function CatalogManager({
                                   <span>Leer ficha completa</span>
                                 </>
                               )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenChat(idea.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7C1D30] underline-offset-2 hover:underline"
+                            >
+                              <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                              Preguntar a la IA
                             </button>
                           </div>
                         </td>
