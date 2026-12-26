@@ -58,6 +58,19 @@ function photoForIdea(idea: IdeaItem): PhotoKey {
   return 'analytics';
 }
 
+function photosForIdea(idea: IdeaItem): {
+  hero: PhotoKey;
+  data: PhotoKey;
+  execution: PhotoKey;
+} {
+  const hero = photoForIdea(idea);
+  return {
+    hero,
+    data: hero === 'analytics' ? 'retail' : 'analytics',
+    execution: hero === 'team' ? 'retail' : 'team',
+  };
+}
+
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
   const chunkSize = 0x8000;
@@ -111,7 +124,13 @@ export async function createLocalPresentation(
     bodyFontFace: 'Aptos',
   };
 
-  const photoKeys = [...new Set<PhotoKey>(['analytics', ...ideas.map(({ idea }) => photoForIdea(idea))])];
+  const ideaPhotos = ideas.map(({ idea }) => photosForIdea(idea));
+  const photoKeys = [
+    ...new Set<PhotoKey>([
+      'analytics',
+      ...ideaPhotos.flatMap(({ hero, data, execution }) => [hero, data, execution]),
+    ]),
+  ];
   const photos: Partial<Record<PhotoKey, string>> = {};
   await Promise.all(
     photoKeys.map(async (key) => {
@@ -552,10 +571,12 @@ export async function createLocalPresentation(
     }
   );
 
-  ideas.forEach((scored) => {
+  ideas.forEach((scored, index) => {
     const idea = scored.idea;
-    const photoKey = photoForIdea(idea);
-    const photo = getPhoto(photoKey);
+    const slidePhotos = ideaPhotos[index];
+    const heroPhoto = getPhoto(slidePhotos.hero);
+    const dataPhoto = getPhoto(slidePhotos.data);
+    const executionPhoto = getPhoto(slidePhotos.execution);
     const risk = RISK_STYLES[idea.dataRisk];
     const keyQuestion = idea.interestingQuestions?.[0];
     const hypothesisContent = [
@@ -572,7 +593,7 @@ export async function createLocalPresentation(
     );
     addPhoto(
       proposal,
-      photo,
+      heroPhoto,
       `Imagen ilustrativa relacionada con ${idea.sector}`,
       0.72,
       1.92,
@@ -666,7 +687,7 @@ export async function createLocalPresentation(
     );
     addPhoto(
       data,
-      photo,
+      dataPhoto,
       `Imagen ilustrativa sobre ${idea.sector}`,
       6.8,
       1.92,
@@ -784,7 +805,7 @@ export async function createLocalPresentation(
     );
     addPhoto(
       execution,
-      photo,
+      executionPhoto,
       `Imagen ilustrativa de apoyo para ${idea.title}`,
       9.38,
       3.83,
