@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Edit3, MessageSquareText, Plus, Search, Trash2, X, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Download, Edit3, FileJson, FileText, MessageSquareText, Plus, Presentation, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { INITIAL_IDEAS } from '../data/initialData';
-import type { DataRiskLevel, IdeaItem } from '../types';
+import type { DataRiskLevel, IdeaChatDraft, IdeaItem } from '../types';
+import { downloadTextFile } from '../utils/export';
 import { IdeaDossierPanel } from './IdeaDossierPanel';
 import { RiskIndicator } from './RiskIndicator';
 
@@ -9,8 +10,11 @@ interface CatalogManagerProps {
   ideas: IdeaItem[];
   onSaveIdea: (idea: IdeaItem, isNew: boolean) => void;
   onDeleteIdea: (id: string) => void;
+  onReorderIdea: (id: string, direction: 'up' | 'down') => void;
+  onImportWithAI: (text: string) => Promise<IdeaChatDraft | null>;
   onOpenDetail: (id: string) => void;
   onOpenChat: (ideaId: string | null) => void;
+  onOpenPresentation: () => void;
 }
 
 type FormState = {
@@ -110,12 +114,40 @@ function ideaToForm(idea: IdeaItem): FormState {
   };
 }
 
+function draftToForm(draft: IdeaChatDraft, nextCode: string): FormState {
+  const base = emptyForm(nextCode);
+  return {
+    ...base,
+    id: `custom-${crypto.randomUUID()}`,
+    code: nextCode,
+    title: draft.title,
+    academicTitle: draft.academicTitle,
+    sector: draft.sector,
+    dataset: draft.dataset,
+    datasetNotes: draft.datasetNotes,
+    dataRisk: draft.dataRisk,
+    dataRiskReason: draft.dataRiskReason,
+    hypothesis: draft.hypothesis,
+    overview: draft.overview,
+    stack: draft.stack,
+    kpi: draft.kpi,
+    roleA: draft.roleSplit.A,
+    roleB: draft.roleSplit.B,
+    roleC: draft.roleSplit.C,
+    limitations: draft.limitations,
+    planB: draft.planB,
+  };
+}
+
 export function CatalogManager({
   ideas,
   onSaveIdea,
   onDeleteIdea,
+  onReorderIdea,
+  onImportWithAI,
   onOpenDetail,
   onOpenChat,
+  onOpenPresentation,
 }: CatalogManagerProps) {
   const [search, setSearch] = useState('');
   const [originFilter, setOriginFilter] = useState<'all' | IdeaItem['origin']>('all');
@@ -124,6 +156,12 @@ export function CatalogManager({
   const [formError, setFormError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [aiImportOpen, setAiImportOpen] = useState(false);
+  const [aiImportText, setAiImportText] = useState('');
+  const [aiImportLoading, setAiImportLoading] = useState(false);
+  const [aiImportError, setAiImportError] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportCopied, setExportCopied] = useState<'report' | 'json' | null>(null);
   const editingIdentityLocked = Boolean(
     editing && INITIAL_IDEAS.some((idea) => idea.id === editing.form.id)
   );
@@ -151,6 +189,34 @@ export function CatalogManager({
     });
   }, [ideas, search, originFilter, riskFilter]);
 
+  const catalogReport = useMemo(() => {
+    return [
+      'CATÁLOGO DE IDEAS DE TFM · UNIE',
+      `Exportado: ${new Date().toLocaleString('es-ES')}`,
+      `Total: ${ideas.length} ideas`,
+      '',
+      ...ideas.flatMap((idea, index) => [
+        `${index + 1}. #${idea.code} · ${idea.title}`,
+        `Sector: ${idea.sector}`,
+        `Datos: ${idea.dataset}`,
+        `Hipótesis: ${idea.hypothesis}`,
+        `Stack: ${idea.stack}`,
+        `KPI: ${idea.kpi}`,
+        `Reparto A: ${idea.roleSplit.A}`,
+        `Reparto B: ${idea.roleSplit.B}`,
+        `Reparto C: ${idea.roleSplit.C}`,
+        `Limitaciones: ${idea.limitations}`,
+        `Plan B: ${idea.planB}`,
+        '',
+      ]),
+    ].join('\n');
+  }, [ideas]);
+
+  const catalogJson = useMemo(
+    () => JSON.stringify({ program: 'Máster Universitario en Analítica de Negocio · UNIE Universidad', exportedAt: new Date().toISOString(), ideas }, null, 2),
+    [ideas]
+  );
+
   const openNew = () => {
     const nextNum = String(ideas.length + 1).padStart(2, '0');
     setFormError('');
@@ -160,6 +226,45 @@ export function CatalogManager({
   const openEdit = (idea: IdeaItem) => {
     setFormError('');
     setEditing({ mode: 'edit', form: ideaToForm(idea) });
+  };
+
+  const handleAiImport = async () => {
+    const text = aiImportText.trim();
+    if (!text) {
+      setAiImportError('Pega o escribe la idea antes de pedirle a Gemini que la interprete.');
+      return;
+    }
+    setAiImportLoading(true);
+    setAiImportError('');
+    try {
+      const draft = await onImportWithAI(text);
+      if (!draft) throw new Error('Gemini no devolvió una propuesta interpretable.');
+      const nextNum = String(ideas.length + 1).padStart(2, '0');
+      setEditing({ mode: 'new', form: draftToForm(draft, nextNum) });
+      setAiImportOpen(false);
+      setAiImportText('');
+    } catch (error) {
+      setAiImportError(error instanceof Error ? error.message : 'No se pudo interpretar la idea.');
+    } finally {
+      setAiImportLoading(false);
+    }
+  };
+
+  const copyText = async (text: string, kind: 'report' | 'json') => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setExportCopied(kind);
+    window.setTimeout(() => setExportCopied(null), 1800);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -230,10 +335,18 @@ export function CatalogManager({
             Catálogo de ideas de TFM
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
-            Las 18 propuestas originales se mantienen en el catálogo. Puedes editar sus fichas o añadir nuevas ideas sin renumerar ni renombrar las existentes.
+            Los tres miembros pueden editar, eliminar y reordenar cualquier idea. Las propuestas nuevas se añaden al final y conservan su número.
           </p>
         </div>
         <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:min-h-0"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Exportar catálogo
+          </button>
           <button
             type="button"
             onClick={() => onOpenChat(null)}
@@ -241,6 +354,17 @@ export function CatalogManager({
           >
             <MessageSquareText className="h-4 w-4" aria-hidden="true" />
             Chat general
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAiImportError('');
+              setAiImportOpen(true);
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-[#7C1D30]/30 bg-[#FAF2F4] px-4 py-2 text-sm font-semibold text-[#7C1D30] transition-colors hover:bg-[#F7E4E8] sm:min-h-0"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            Añadir con IA
           </button>
           <button
             type="button"
@@ -403,8 +527,23 @@ export function CatalogManager({
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Editar</span>
                     </button>
-                    {idea.isCustom && (
-                      confirmDeleteId === idea.id ? (
+                    <button
+                      type="button"
+                      onClick={() => onReorderIdea(idea.id, 'up')}
+                      aria-label={`Subir ${idea.title}`}
+                      className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-md border border-slate-200 text-slate-500 active:bg-slate-100"
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReorderIdea(idea.id, 'down')}
+                      aria-label={`Bajar ${idea.title}`}
+                      className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-md border border-slate-200 text-slate-500 active:bg-slate-100"
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </button>
+                    {confirmDeleteId === idea.id ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -415,7 +554,7 @@ export function CatalogManager({
                         >
                           Confirmar
                         </button>
-                      ) : (
+                    ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(idea.id)}
@@ -424,7 +563,6 @@ export function CatalogManager({
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
-                      )
                     )}
                   </div>
                 </article>
@@ -526,6 +664,12 @@ export function CatalogManager({
                         </td>
                         <td className="py-3.5 pr-4 pl-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
+                            <button type="button" onClick={() => onReorderIdea(idea.id, 'up')} aria-label={`Subir ${idea.title}`} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button type="button" onClick={() => onReorderIdea(idea.id, 'down')} aria-label={`Bajar ${idea.title}`} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => openEdit(idea)}
@@ -534,8 +678,7 @@ export function CatalogManager({
                               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Editar</span>
                             </button>
-                            {idea.isCustom && (
-                              confirmDeleteId === idea.id ? (
+                            {confirmDeleteId === idea.id ? (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -546,7 +689,7 @@ export function CatalogManager({
                                 >
                                   Confirmar
                                 </button>
-                              ) : (
+                            ) : (
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(idea.id)}
@@ -555,7 +698,6 @@ export function CatalogManager({
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
-                              )
                             )}
                           </div>
                         </td>
@@ -587,6 +729,114 @@ export function CatalogManager({
           </table>
         </div>
       </div>
+
+      {aiImportOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ai-import-title"
+          onClick={() => !aiImportLoading && setAiImportOpen(false)}
+        >
+          <section
+            className="animate-sheet-up w-full max-w-2xl rounded-t-2xl border border-slate-200 bg-white shadow-xl sm:rounded-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-4 sm:px-6">
+              <div>
+                <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Gemini interpreta la idea
+                </p>
+                <h2 id="ai-import-title" className="mt-1 font-display text-lg font-semibold text-slate-950">
+                  Añadir una idea como venga
+                </h2>
+                <p className="mt-1 text-sm leading-5 text-slate-600">
+                  Pega texto, notas, una descripción de chat o cualquier borrador. Gemini lo adaptará al formato del catálogo; después revisarás y aprobarás la ficha.
+                </p>
+              </div>
+              <button type="button" onClick={() => setAiImportOpen(false)} disabled={aiImportLoading} aria-label="Cerrar" className="rounded-md p-2 text-slate-500 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="space-y-3 px-4 py-4 sm:px-6">
+              {aiImportError && <p role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800">{aiImportError}</p>}
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-800">Idea original, texto o notas</span>
+                <textarea
+                  value={aiImportText}
+                  onChange={(event) => setAiImportText(event.target.value)}
+                  rows={10}
+                  disabled={aiImportLoading}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base leading-6 focus:border-[#7C1D30] focus:outline-none sm:text-sm"
+                  placeholder="Pega aquí la idea tal como está..."
+                />
+              </label>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-6">
+              <button type="button" onClick={() => setAiImportOpen(false)} disabled={aiImportLoading} className="min-h-11 rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700">
+                Cancelar
+              </button>
+              <button type="button" onClick={() => void handleAiImport()} disabled={aiImportLoading} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#7C1D30] px-4 text-sm font-semibold text-white disabled:opacity-60">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                {aiImportLoading ? 'Interpretando con Gemini…' : 'Interpretar y preparar ficha'}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {exportOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="catalog-export-title"
+          onClick={() => setExportOpen(false)}
+        >
+          <section
+            className="animate-sheet-up w-full max-w-xl rounded-t-2xl border border-slate-200 bg-white shadow-xl sm:rounded-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-4 sm:px-6">
+              <div>
+                <p className="text-xs font-semibold tracking-wide text-[#7C1D30] uppercase">Exportar catálogo</p>
+                <h2 id="catalog-export-title" className="mt-1 font-display text-lg font-semibold text-slate-950">
+                  Informe, JSON o texto para otra IA
+                </h2>
+                <p className="mt-1 text-sm leading-5 text-slate-600">
+                  Copia el catálogo completo o descarga archivos para compartirlo con otra IA.
+                </p>
+              </div>
+              <button type="button" onClick={() => setExportOpen(false)} aria-label="Cerrar" className="rounded-md p-2 text-slate-500 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="grid gap-3 px-4 py-4 sm:grid-cols-2 sm:px-6">
+              <button type="button" onClick={() => void copyText(catalogReport, 'report')} className="flex min-h-20 items-start gap-3 rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50">
+                <FileText className="mt-0.5 h-5 w-5 shrink-0 text-[#7C1D30]" />
+                <span><span className="block text-sm font-semibold text-slate-900">{exportCopied === 'report' ? 'Informe copiado' : 'Copiar informe'}</span><span className="mt-1 block text-xs text-slate-500">Texto legible para otra IA.</span></span>
+              </button>
+              <button type="button" onClick={() => void copyText(catalogJson, 'json')} className="flex min-h-20 items-start gap-3 rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50">
+                <FileJson className="mt-0.5 h-5 w-5 shrink-0 text-[#7C1D30]" />
+                <span><span className="block text-sm font-semibold text-slate-900">{exportCopied === 'json' ? 'JSON copiado' : 'Copiar JSON'}</span><span className="mt-1 block text-xs text-slate-500">Formato estructurado para interpretar.</span></span>
+              </button>
+              <button type="button" onClick={() => downloadTextFile('catalogo_tfm_unie.txt', catalogReport, 'text/plain;charset=utf-8')} className="flex min-h-20 items-start gap-3 rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50">
+                <Download className="mt-0.5 h-5 w-5 shrink-0 text-[#7C1D30]" />
+                <span><span className="block text-sm font-semibold text-slate-900">Descargar informe TXT</span><span className="mt-1 block text-xs text-slate-500">Texto plano editable.</span></span>
+              </button>
+              <button type="button" onClick={() => downloadTextFile('catalogo_tfm_unie.json', catalogJson, 'application/json;charset=utf-8')} className="flex min-h-20 items-start gap-3 rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50">
+                <FileJson className="mt-0.5 h-5 w-5 shrink-0 text-[#7C1D30]" />
+                <span><span className="block text-sm font-semibold text-slate-900">Descargar JSON</span><span className="mt-1 block text-xs text-slate-500">Datos completos del catálogo.</span></span>
+              </button>
+              <button type="button" onClick={() => { setExportOpen(false); onOpenPresentation(); }} className="flex min-h-20 items-start gap-3 rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50 sm:col-span-2">
+                <Presentation className="mt-0.5 h-5 w-5 shrink-0 text-[#7C1D30]" />
+                <span><span className="block text-sm font-semibold text-slate-900">Crear informe PDF visual</span><span className="mt-1 block text-xs text-slate-500">Selecciona las ideas; puedes incluir las 18.</span></span>
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Add / Edit modal */}
       {editing && (

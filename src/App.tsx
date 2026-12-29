@@ -71,26 +71,6 @@ const INITIAL_WORKSPACE: SharedWorkspace = {
   rescuedIdeas: {},
 };
 
-function preserveOriginalIdeas(ideas: IdeaItem[]): IdeaItem[] {
-  const currentById = new Map(ideas.map((idea) => [idea.id, idea]));
-  const originalIds = new Set(INITIAL_IDEAS.map((idea) => idea.id));
-  const originals = INITIAL_IDEAS.map((base) => {
-    const saved = currentById.get(base.id);
-    return enrichIdeaWithDossier({
-      ...base,
-      ...(saved ?? {}),
-      id: base.id,
-      code: base.code,
-      title: base.title,
-      origin: base.origin,
-    });
-  });
-  const additions = ideas
-    .filter((idea) => !originalIds.has(idea.id))
-    .map(enrichIdeaWithDossier);
-  return [...originals, ...additions];
-}
-
 function isEveryMember(
   progress: Record<MemberId, DecisionProgress>,
   field: 'phaseOneConfirmed' | 'confirmed'
@@ -178,12 +158,12 @@ export default function App() {
       try {
         const fallback: SharedWorkspace = {
           ...INITIAL_WORKSPACE,
-          ideas: preserveOriginalIdeas(workspace.ideas),
+          ideas: workspace.ideas,
         };
         const loadedWorkspace = await loadSharedWorkspace(fallback);
         const normalizedWorkspace: SharedWorkspace = {
           ...loadedWorkspace,
-          ideas: preserveOriginalIdeas(loadedWorkspace.ideas),
+          ideas: loadedWorkspace.ideas.map(enrichIdeaWithDossier),
         };
         const [decision, loadedProgress] = await Promise.all([
           loadOwnTeamDecision(authenticatedUser.memberId),
@@ -260,7 +240,7 @@ export default function App() {
         if (!active) return;
         const normalized: SharedWorkspace = {
           ...remoteWorkspace,
-          ideas: preserveOriginalIdeas(remoteWorkspace.ideas),
+          ideas: remoteWorkspace.ideas.map(enrichIdeaWithDossier),
         };
         const signature = JSON.stringify(normalized);
         if (signature === sharedWorkspaceSignature) {
@@ -490,15 +470,22 @@ export default function App() {
   };
 
   const deleteIdea = (ideaId: string) => {
-    if (INITIAL_IDEAS.some((idea) => idea.id === ideaId)) {
-      showToast('error', 'Las 18 propuestas originales no se pueden eliminar.');
-      return;
-    }
     setWorkspace((previous) => ({
       ...previous,
       ideas: previous.ideas.filter((idea) => idea.id !== ideaId),
     }));
     showToast('success', 'Propuesta del equipo eliminada del catálogo.');
+  };
+
+  const reorderIdea = (ideaId: string, direction: 'up' | 'down') => {
+    setWorkspace((previous) => {
+      const currentIndex = previous.ideas.findIndex((idea) => idea.id === ideaId);
+      const nextIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= previous.ideas.length) return previous;
+      const nextIdeas = [...previous.ideas];
+      [nextIdeas[currentIndex], nextIdeas[nextIndex]] = [nextIdeas[nextIndex], nextIdeas[currentIndex]];
+      return { ...previous, ideas: nextIdeas };
+    });
   };
 
   const rescueIdea = (ideaId: string) => {
@@ -699,6 +686,15 @@ export default function App() {
     if (!data.answer) throw new Error('El chat devolvió una respuesta vacía.');
     return { answer: data.answer, ideaDraft: data.ideaDraft ?? null };
   };
+
+  const importIdeaWithAI = async (text: string) => {
+    const result = await sendChatMessage(
+      `Convierte este texto en una propuesta nueva completa para el catálogo. Interpreta lo que venga, rellena campos faltantes de forma prudente, distingue datos públicos de permisos, y devuelve ideaDraft. Texto original:\n\n${text}`,
+      [],
+      null
+    );
+    return result.ideaDraft;
+  };
   const handleChatMessage = (
     message: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }>
@@ -812,8 +808,11 @@ export default function App() {
             ideas={ideas}
             onSaveIdea={saveIdea}
             onDeleteIdea={deleteIdea}
+            onReorderIdea={reorderIdea}
+            onImportWithAI={importIdeaWithAI}
             onOpenDetail={() => setActiveTab('catalogo')}
             onOpenChat={openChat}
+            onOpenPresentation={() => setIsPresentationModalOpen(true)}
           />
         )}
         {activeTab === 'guia' && <ReferenceGuide />}

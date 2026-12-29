@@ -48,7 +48,7 @@ export function PresentationExportModal({
       const active = current ?? suggestedIds;
       return active.includes(id)
         ? active.filter((ideaId) => ideaId !== id)
-        : active.length < 10
+        : active.length < 18
           ? [...active, id]
           : active;
     });
@@ -113,7 +113,16 @@ export function PresentationExportModal({
             <>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-900">Propuestas incluidas</h3>
-                <span className="text-xs text-slate-500">Hasta 10; se sugieren 3 familias distintas.</span>
+                <span className="text-xs text-slate-500">Hasta 18; se sugieren 3 familias distintas.</span>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(available.map((idea) => idea.id))}
+                  className="text-xs font-semibold text-[#7C1D30] underline-offset-2 hover:underline"
+                >
+                  Seleccionar las {available.length}
+                </button>
               </div>
               <div className="max-h-56 space-y-2 overflow-y-auto">
                 {available.map((idea) => {
